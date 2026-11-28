@@ -4,6 +4,21 @@ All notable changes to KYRX are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- The `kyrx://economy` resource now carries the coordination mode
+  (`"mode": "solo" | "fleet"`), so a client sees the solo->fleet switch without
+  reading `audit.ndjson`. Wire-asserted in the stdio and HTTP e2e tests.
+
+### Fixed
+- `mypy --strict` in a bare dev venv: 3 `import-not-found` errors on `PIL`
+  (`tray.py`, `test_tray.py`) when the optional `tray` extra is not installed.
+  `PIL` gets the same `ignore_missing_imports` override as `pystray` and
+  `tiktoken` (typed when installed, tolerated when absent).
+- README: the test-count badge said 182 while the suite runs 202
+  (`pytest`: 202 passed, 3 skipped, Python 3.14.7).
+
 ## [0.3.0] - 2026-11-15
 
 ### Added
