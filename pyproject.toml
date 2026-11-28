@@ -41,6 +41,10 @@ Changelog = "https://github.com/MlkBlk-IT/kyrx/blob/main/CHANGELOG.md"
 tokenizer = [
   "tiktoken>=0.8,<1",
 ]
+tray = [
+  "pystray>=0.19,<1",
+  "pillow>=11,<14",
+]
 dev = [
   "mcp[cli]>=2.3,<3",
   "pytest>=9.2,<10",
@@ -98,6 +102,18 @@ files = ["src", "tests", "bench"]
 # The wasmtime host-function bridge is dynamically typed at the FFI boundary.
 module = "kyrx.sandbox.isolate"
 disallow_any_explicit = false
+
+[[tool.mypy.overrides]]
+# pystray ships no types and is an optional dependency (extra "tray").
+module = "pystray"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# PIL (pillow, pulled by the extra "tray") is typed when installed and
+# tolerated when absent — an inline ignore would fail one of the two cases.
+# The wildcard covers PIL itself and its submodules (PIL.Image, ...).
+module = "PIL.*"
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # tiktoken is an optional dependency (extra "tokenizer"): typed when installed,
