@@ -145,7 +145,11 @@ def register_tools(server: MCPServer[object], engine: Engine) -> None:
     def economy() -> str:
         """The measured economy of the plane, model usage included."""
         engine.record_router_usage()
-        return json.dumps(engine.ledger.snapshot().to_dict(), indent=2, sort_keys=True)
+        payload = engine.ledger.snapshot().to_dict()
+        # The coordination mode is part of the plane's live state: clients see
+        # the solo->fleet switch without reading audit.ndjson.
+        payload["mode"] = engine.mode
+        return json.dumps(payload, indent=2, sort_keys=True)
 
     @server.resource(
         "kyrx://plans",

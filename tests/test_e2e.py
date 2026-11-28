@@ -23,6 +23,7 @@ from blake3 import blake3
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
+from mcp.types import TextResourceContents
 
 from kyrx.security.audit import GENESIS
 from kyrx.security.token import generate_token
@@ -43,7 +44,17 @@ HELLO = "inline:aGVsbG8="  # base64 of "hello"
 _STEPS = [{"name": "a"}, {"name": "b", "consumes": ["a"]}]
 
 
-async def _exercise(session: ClientSession) -> None:
+async def _economy(session: ClientSession) -> dict[str, object]:
+    """Read the economy resource over the wire."""
+    result = await session.read_resource("kyrx://economy")
+    assert len(result.contents) == 1
+    contents = result.contents[0]
+    assert isinstance(contents, TextResourceContents)
+    payload: dict[str, object] = json.loads(contents.text)
+    return payload
+
+
+async def _exercise(session: ClientSession) -> dict[str, object]:
     """Run a real coordination cycle through the public tools."""
     await session.initialize()
     assert {tool.name for tool in (await session.list_tools()).tools} == TOOLS
@@ -84,6 +95,11 @@ async def _exercise(session: ClientSession) -> None:
     assert unknown.is_error
     assert "[not_found]" in str(unknown.content)
 
+    economy = await _economy(session)
+    assert economy["mode"] in {"solo", "fleet"}
+    assert "tokensServed" in economy
+    return economy
+
 
 async def test_stdio_serves_the_ten_tools(tmp_path: Path) -> None:
     params = StdioServerParameters(
@@ -93,7 +109,7 @@ async def test_stdio_serves_the_ten_tools(tmp_path: Path) -> None:
     )
 
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
-        await _exercise(session)
+        assert (await _exercise(session))["mode"] == "solo"
 
 
 async def test_stdio_switches_to_fleet_when_a_second_agent_claims(tmp_path: Path) -> None:
@@ -123,6 +139,9 @@ async def test_stdio_switches_to_fleet_when_a_second_agent_claims(tmp_path: Path
         second = await session.call_tool("claim", {"nodeId": nodes[1], "agentId": "agent-2"})
         assert not second.is_error
         assert audit.exists()  # a second agent: protections on, history flushed
+
+        # The mode switch is visible to the client, not only in the audit file.
+        assert (await _economy(session))["mode"] == "fleet"
 
     previous, tools = GENESIS, []
     for line in audit.read_text(encoding="utf-8").splitlines():
@@ -217,4 +236,4 @@ async def test_http_checks_the_bearer_token_and_serves_the_ten_tools(
         streamable_http_client(url, http_client=authed) as streams,
         ClientSession(streams[0], streams[1]) as session,
     ):
-        await _exercise(session)
+        assert (await _exercise(session))["mode"] == "fleet"
