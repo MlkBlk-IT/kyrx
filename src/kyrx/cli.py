@@ -22,6 +22,8 @@ from pathlib import Path
 
 from kyrx import __version__
 from kyrx.config import Settings, Transport, get_settings
+from kyrx.dashboard import DEFAULT_PORT
+from kyrx.dashboard import run as run_dashboard
 from kyrx.economy.ledger import TokenLedger
 from kyrx.errors import ConfigError
 from kyrx.integrate import (
@@ -211,6 +213,21 @@ def _cmd_token(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_tray(args: argparse.Namespace, settings: Settings) -> int:
+    """Run the tray, or create its desktop shortcut."""
+    from kyrx import tray  # noqa: PLC0415
+
+    if args.install_shortcut:
+        try:
+            path = tray.install_shortcut(settings.data_dir.resolve(), args.dashboard_port)
+        except (RuntimeError, OSError, ImportError) as exc:
+            print(f"kyrx tray: {exc}", file=sys.stderr)
+            return 1
+        print(f"shortcut: {path}")
+        return 0
+    return tray.run(settings, args.dashboard_port, open_dashboard=args.open)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="kyrx",
@@ -244,6 +261,17 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="server_command",
         help="stdio: executable the client launches",
     )
+    dashboard = sub.add_parser("dashboard", help="serve the local dashboard and open it")
+    dashboard.add_argument("--port", type=int, default=DEFAULT_PORT, dest="dashboard_port")
+    dashboard.add_argument("--data-dir", type=Path, default=None, help="KYRX_DATA_DIR to read")
+    dashboard.add_argument("--no-open", action="store_true", help="do not open the browser")
+    tray = sub.add_parser("tray", help="run KYRX in the system tray (extra: tray)")
+    tray.add_argument("--port", type=int, default=DEFAULT_PORT, dest="dashboard_port")
+    tray.add_argument("--data-dir", type=Path, default=None, help="KYRX_DATA_DIR to read")
+    tray.add_argument("--open", action="store_true", help="open the dashboard at start")
+    tray.add_argument(
+        "--install-shortcut", action="store_true", help="create the desktop shortcut and exit"
+    )
     token = sub.add_parser("token", help="generate a bearer token for the HTTP transport")
     token.add_argument("--env", action="store_true", help="print only the two KEY=VALUE lines")
     return parser
@@ -259,6 +287,8 @@ def _resolve_settings(args: argparse.Namespace) -> Settings:
         overrides["host"] = args.host
     if getattr(args, "port", None) is not None:
         overrides["port"] = args.port
+    if getattr(args, "data_dir", None) is not None:
+        overrides["data_dir"] = args.data_dir
     if overrides:
         settings = settings.model_copy(update=overrides)
     return settings
@@ -274,6 +304,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "token":
             return _cmd_token(args)
         settings = _resolve_settings(args)
+        if args.command == "dashboard":
+            return run_dashboard(settings, args.dashboard_port, open_browser=not args.no_open)
+        if args.command == "tray":
+            return _cmd_tray(args, settings)
         if args.command == "version":
             print(__version__)
         elif args.command == "info":

@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KYRX dashboard</title>
+<style nonce="__NONCE__">
+:root{
+  color-scheme:light;
+  --bg0:#eef1f8;--bg1:#f8f9fd;
+  --glass:rgba(255,255,255,.62);--glass-brd:rgba(17,24,51,.08);--glass-brd2:rgba(17,24,51,.14);
+  --text:#1b2140;--mut:#5c6584;--mut2:#8891ac;
+  --blue:#3f6df0;--cyan:#0fb8ad;--green:#1aa35e;--amber:#c88a00;--red:#d8384f;--violet:#7c5cf0;
+  --radius:18px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;color:var(--text);font:14.5px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif;
+  background:
+    radial-gradient(900px 500px at 85% -8%, #c9d6ff88, transparent 60%),
+    radial-gradient(700px 420px at 0% 100%, #baf3ec70, transparent 60%),
+    linear-gradient(170deg, var(--bg1), var(--bg0) 60%);
+  background-attachment:fixed;
+}
+.shell{display:flex;min-height:100vh}
+
+/* ---------- sidepanel ---------- */
+aside{
+  width:232px;flex:0 0 232px;padding:22px 16px;display:flex;flex-direction:column;gap:4px;
+  background:rgba(255,255,255,.55);border-right:1px solid var(--glass-brd);
+  backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);
+  position:sticky;top:0;height:100vh;
+}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px}
+.brand .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--blue),var(--violet));
+  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;letter-spacing:-.02em;box-shadow:0 6px 18px -6px #5b8cff80}
+.brand h1{font-size:17px;margin:0;letter-spacing:.06em;font-weight:700}
+.brand .sv{font-size:10.5px;color:var(--mut2)}
+
+nav{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.navlink{
+  display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:11px;color:var(--mut);
+  cursor:pointer;font-size:13.5px;font-weight:500;user-select:none;transition:background .15s,color .15s;
+}
+.navlink svg{width:16px;height:16px;flex:0 0 16px;opacity:.85}
+.navlink:hover{background:var(--glass);color:var(--text)}
+.navlink.active{background:linear-gradient(90deg,#5b8cff26,#5b8cff08);color:var(--text);border:1px solid var(--glass-brd)}
+
+.side-sep{height:1px;background:var(--glass-brd);margin:14px 4px}
+.side-label{font-size:10.5px;color:var(--mut2);text-transform:uppercase;letter-spacing:.12em;padding:4px 12px 6px}
+
+.statusbox{margin-top:auto;padding:12px;border-radius:14px;background:var(--glass);border:1px solid var(--glass-brd)}
+.statusbox .row{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 3px #f7c94822}
+.dot.ok{background:var(--green);box-shadow:0 0 0 3px #36d39922}
+.dot.off{background:var(--red);box-shadow:0 0 0 3px #f0586b22}
+
+.footlinks{display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:12px}
+.footlinks a{color:var(--mut);text-decoration:none;display:flex;align-items:center;gap:7px;padding:4px 2px;border-radius:8px;transition:color .15s}
+.footlinks a:hover{color:var(--blue)}
+.footlinks svg{width:14px;height:14px;opacity:.8}
+.lic{color:var(--mut2);font-size:11px;padding:2px 2px 0}
+
+/* ---------- main ---------- */
+main{flex:1;padding:26px 30px 44px;max-width:1180px}
+.topbar{display:flex;align-items:center;gap:10px;margin-bottom:22px;flex-wrap:wrap}
+.topbar h2{font-size:20px;margin:0;font-weight:650;letter-spacing:.01em}
+.pill{padding:3px 11px;border-radius:999px;border:1px solid var(--glass-brd2);color:var(--mut);font-size:11.5px;background:var(--glass)}
+.pill.accent{color:#2a4fc9;border-color:#3f6df044;background:#3f6df014}
+.spacer{flex:1}
+.live{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:12.5px}
+
+.panel{
+  background:linear-gradient(180deg, rgba(255,255,255,.78), rgba(255,255,255,.48));
+  border:1px solid var(--glass-brd);border-radius:var(--radius);
+  backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:0 10px 30px -16px #11214022, inset 0 1px 0 #ffffffcc;
+}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:13px;margin-bottom:22px}
+.card{padding:16px 17px}
+.card .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.k{color:var(--mut);font-size:11.5px;text-transform:uppercase;letter-spacing:.09em}
+.icowrap{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--glass);border:1px solid var(--glass-brd)}
+.icowrap svg{width:14px;height:14px}
+.v{font-size:27px;font-weight:700;margin-top:8px;letter-spacing:-.01em}
+.sub{color:var(--mut2);font-size:11.5px;margin-top:2px}
+
+.livegrid{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-bottom:22px}
+@media (max-width:860px){.livegrid{grid-template-columns:1fr}}
+.chartcard{padding:18px 20px 14px}
+.chartcard .hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.chartcard .hd .k{font-size:12px}
+.chartcard .nowval{margin-left:auto;font-size:15px;font-weight:700}
+canvas{width:100%;display:block}
+
+h3.section{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.1em;margin:0 0 10px 2px;font-weight:650}
+.toolpanel{padding:18px 20px}
+.row{display:grid;grid-template-columns:140px 1fr 64px;gap:12px;align-items:center;margin:9px 0;font-size:13.5px}
+.row .name{color:var(--text);display:flex;align-items:center;gap:7px}
+.row .name svg{width:13px;height:13px;color:var(--mut);flex:0 0 13px}
+.bar{height:7px;background:#11214012;border-radius:99px;overflow:hidden;border:1px solid var(--glass-brd)}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan));width:0;transition:width .4s ease}
+.row .n{text-align:right;color:var(--mut)}
+
+.storerow{display:flex;gap:13px;flex-wrap:wrap}
+.storerow .card{flex:1;min-width:170px}
+code.dir{color:var(--mut2);word-break:break-all;font-size:11.5px}
+.dirline{margin-top:4px;padding:2px 2px}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<aside>
+  <div class="brand">
+    <div class="mark">KX</div>
+    <div>
+      <h1>KYRX</h1>
+      <div class="sv" id="sv">v…</div>
+    </div>
+  </div>
+
+  <nav>
+    <div class="navlink active" data-view="overview">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      Overview
+    </div>
+    <div class="navlink" data-view="tools">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 1 5.4-5.4L21 6l-3-3-3.3 3.3Z"/></svg>
+      Tool calls
+    </div>
+    <div class="navlink" data-view="storage">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+      Storage
+    </div>
+    <div class="navlink" data-view="economy">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5c0-1.4 1.3-2.5 3-2.5s3 .9 3 2.2c0 2.8-6 1.3-6 4.1 0 1.3 1.3 2.2 3 2.2s3-1.1 3-2.5"/></svg>
+      Economy
+    </div>
+  </nav>
+
+  <div class="side-sep"></div>
+  <div class="side-label">Status</div>
+  <div class="statusbox">
+    <div class="row"><span class="dot" id="dot"></span><span id="when">connecting…</span></div>
+    <div class="row" style="margin-top:6px"><span id="modepill" class="pill" style="font-size:11px">mode …</span></div>
+  </div>
+
+  <div class="footlinks">
+    <a href="https://github.com/MlkBlk-IT/KYRX" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5A11.5 11.5 0 0 0 .5 12.3c0 5.2 3.3 9.6 8 11.2.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.5-4-1.5-.5-1.3-1.2-1.7-1.2-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.6-.3-5.4-1.4-5.4-6.1 0-1.3.4-2.4 1.2-3.3-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.3a11 11 0 0 1 6 0c2.3-1.6 3.3-1.3 3.3-1.3.6 1.7.2 2.9.1 3.2.8.9 1.2 2 1.2 3.3 0 4.7-2.8 5.8-5.5 6.1.4.4.8 1.1.8 2.3v3.4c0 .3.2.7.8.6a11.6 11.6 0 0 0 8-11.2A11.5 11.5 0 0 0 12 .5Z"/></svg>
+      GitHub repo
+    </a>
+    <div class="lic">MIT License</div>
+  </div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <h2>Overview</h2>
+    <span class="pill accent" id="mode">mode …</span>
+    <span class="pill" id="transport">transport …</span>
+    <div class="spacer"></div>
+    <div class="live"><span class="dot" id="dot2"></span><span id="when2">connecting…</span></div>
+  </div>
+
+  <section class="grid" id="cards"></section>
+
+  <div class="livegrid">
+    <div class="panel chartcard">
+      <div class="hd">
+        <span class="icowrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg></span>
+        <span class="k">Calls / interval — live</span>
+        <span class="nowval" id="callsNow">0</span>
+      </div>
+      <canvas id="chartCalls" height="130"></canvas>
+    </div>
+    <div class="panel chartcard">
+      <div class="hd">
+        <span class="icowrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></span>
+        <span class="k">Cache hit rate</span>
+        <span class="nowval" id="hitNow">—</span>
+      </div>
+      <canvas id="chartHit" height="130"></canvas>
+    </div>
+  </div>
+
+  <h3 class="section">Calls by tool</h3>
+  <div class="panel toolpanel" id="tools"></div>
+
+  <h3 class="section" style="margin-top:22px">Storage</h3>
+  <div class="storerow" id="store"></div>
+  <div class="dirline sub">Data directory: <code class="dir" id="dir"></code></div>
+</main>
+</div>
+
+<script nonce="__NONCE__">
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => new Intl.NumberFormat("en-US").format(n);
+const pct = (r) => (r * 100).toFixed(1) + " %";
+function bytes(n) {
+  const u = ["B", "KB", "MB", "GB"];
+  let i = 0;
+  while (n >= 1024 && i < 3) { n /= 1024; i++; }
+  return (i ? n.toFixed(1) : n) + " " + u[i];
+}
+
+const ICONS = {
+  calls: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 1 5.4-5.4L21 6l-3-3-3.3 3.3Z"/></svg>',
+  tokens: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>',
+  hit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>',
+  cost: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5c0-1.4 1.3-2.5 3-2.5s3 .9 3 2.2c0 2.8-6 1.3-6 4.1 0 1.3 1.3 2.2 3 2.2s3-1.1 3-2.5"/></svg>',
+  journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3"/></svg>',
+  audit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 7-7"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>',
+  blob: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
+  tool: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9c.2.7.7 1.2 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>',
+};
+
+function card(parent, icoKey, k, v, sub) {
+  const d = document.createElement("div");
+  d.className = "panel card";
+  const top = document.createElement("div");
+  top.className = "top";
+  const kk = document.createElement("div");
+  kk.className = "k";
+  kk.textContent = k;
+  const ic = document.createElement("div");
+  ic.className = "icowrap";
+  ic.innerHTML = ICONS[icoKey] || "";
+  top.append(kk, ic);
+  const vv = document.createElement("div");
+  vv.className = "v";
+  vv.textContent = v;
+  const ss = document.createElement("div");
+  ss.className = "sub";
+  ss.textContent = sub || "";
+  d.append(top, vv, ss);
+  parent.appendChild(d);
+}
+
+// ---- sparkline renderer (device-pixel-ratio aware) ----
+function sparkline(canvas, series, color, fillColor) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 300, h = canvas.clientHeight || 130;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!series.length) return;
+  const pad = 6;
+  const max = Math.max(1, ...series);
+  const min = Math.min(...series, 0);
+  const span = (max - min) || 1;
+  const step = (w - pad * 2) / Math.max(1, series.length - 1);
+  const pts = series.map((v, i) => [pad + i * step, h - pad - ((v - min) / span) * (h - pad * 2)]);
+
+  // grid lines
+  ctx.strokeStyle = "rgba(17,33,64,.07)";
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = pad + (i * (h - pad * 2) / 4);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  // fill area
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], h - pad);
+  for (const [x, y] of pts) ctx.lineTo(x, y);
+  ctx.lineTo(pts[pts.length - 1][0], h - pad);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, fillColor);
+  grad.addColorStop(1, "transparent");
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // line
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  // last point dot
+  const [lx, ly] = pts[pts.length - 1];
+  ctx.beginPath();
+  ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function render(s) {
+  const e = s.economy;
+  $("sv").textContent = "v" + s.version;
+  $("mode").textContent = "mode " + s.mode;
+  $("modepill").textContent = "mode " + s.mode;
+  $("transport").textContent = s.transport;
+  $("dir").textContent = s.dataDir;
+
+  const c = $("cards");
+  c.replaceChildren();
+  const lookups = e.cacheHits + e.cacheMisses;
+  card(c, "calls", "Calls", fmt(e.calls), fmt(e.modelCalls) + " model calls");
+  card(c, "tokens", "Tokens served", fmt(e.tokensServed), fmt(e.tokensAvoided) + " avoided");
+  card(c, "save", "Saving", pct(e.savingRatio), "vs a naive fleet");
+  card(c, "hit", "Cache hit rate", lookups ? pct(e.cacheHits / lookups) : "n/a", fmt(e.cacheHits) + " hits / " + fmt(e.cacheMisses) + " misses");
+  card(c, "cost", "Cost", "$" + e.totalCostUsd.toFixed(4), "naive $" + e.naiveCostUsd.toFixed(4));
+
+  const t = $("tools");
+  t.replaceChildren();
+  const entries = Object.entries(e.byTool);
+  const max = Math.max(1, ...entries.map((x) => x[1]));
+  if (!entries.length) {
+    const p = document.createElement("div");
+    p.className = "sub";
+    p.textContent = "No call recorded yet.";
+    t.appendChild(p);
+  }
+  for (const [name, n] of entries) {
+    const r = document.createElement("div");
+    r.className = "row";
+    const a = document.createElement("span");
+    a.className = "name";
+    a.innerHTML = ICONS.tool + " " + name;
+    const b = document.createElement("div");
+    b.className = "bar";
+    const i = document.createElement("i");
+    i.style.width = (n / max * 100) + "%";
+    b.appendChild(i);
+    const z = document.createElement("span");
+    z.className = "n";
+    z.textContent = fmt(n);
+    r.append(a, b, z);
+    t.appendChild(r);
+  }
+
+  const st = $("store");
+  st.replaceChildren();
+  card(st, "journal", "Journal entries", fmt(s.journalEntries));
+  card(st, "audit", "Audit records", fmt(s.auditRecords), s.auditRecords ? "" : "none on disk yet");
+  card(st, "blob", "Blobs", fmt(s.blobs), bytes(s.blobBytes));
+}
+
+function setOnline(ok) {
+  const d1 = $("dot"), d2 = $("dot2"), w1 = $("when"), w2 = $("when2");
+  const cls = ok ? "dot ok" : "dot off";
+  d1.className = cls; d2.className = cls;
+  const txt = ok ? "live " + new Date().toLocaleTimeString() : "offline";
+  w1.textContent = txt; w2.textContent = txt;
+}
+
+let lastHitPts = [];
+function renderHistory(hist) {
+  const pts = hist.points || [];
+  // per-interval call delta (throughput), not cumulative total
+  const callDeltas = [];
+  for (let i = 1; i < pts.length; i++) callDeltas.push(Math.max(0, pts[i].calls - pts[i - 1].calls));
+  const hitRates = pts.map((p) => {
+    const total = p.cacheHits + p.cacheMisses;
+    return total ? (p.cacheHits / total) * 100 : 0;
+  });
+  lastHitPts = hitRates;
+  sparkline($("chartCalls"), callDeltas.length ? callDeltas : [0], "#5b8cff", "rgba(91,140,255,.35)");
+  sparkline($("chartHit"), hitRates.length ? hitRates : [0], "#39d9d0", "rgba(57,217,208,.30)");
+  $("callsNow").textContent = callDeltas.length ? fmt(callDeltas[callDeltas.length - 1]) : "0";
+  $("hitNow").textContent = hitRates.length ? hitRates[hitRates.length - 1].toFixed(1) + " %" : "—";
+}
+
+async function tick() {
+  try {
+    const [rs, rh] = await Promise.all([
+      fetch("/api/state", { cache: "no-store" }),
+      fetch("/api/history", { cache: "no-store" }),
+    ]);
+    if (!rs.ok) throw new Error(String(rs.status));
+    render(await rs.json());
+    if (rh.ok) renderHistory(await rh.json());
+    setOnline(true);
+  } catch (x) {
+    setOnline(false);
+  }
+}
+
+// nav click → just highlights + scrolls to matching section (single-page, no routing needed)
+document.querySelectorAll(".navlink").forEach((el) => {
+  el.addEventListener("click", () => {
+    document.querySelectorAll(".navlink").forEach((n) => n.classList.remove("active"));
+    el.classList.add("active");
+    const view = el.dataset.view;
+    const target = {
+      overview: "cards",
+      tools: "tools",
+      storage: "store",
+      economy: "chartHit",
+    }[view];
+    const node = $(target);
+    if (node) node.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
+
+window.addEventListener("resize", () => renderHistory({ points: [] }));
+
+tick();
+setInterval(tick, 2000);
+</script>
+</body>
+</html>
