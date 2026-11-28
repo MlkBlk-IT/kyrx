@@ -39,3 +39,5 @@ Thumbs.db
 PROGRESS.md
 TODO.md
 
+*.bak
+*.bak-*
