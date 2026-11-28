@@ -4,7 +4,7 @@
 
 <br/>
 
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34a853?style=flat-square&labelColor=0b1f4d" alt="MIT license" /></a> <img src="https://img.shields.io/badge/version-0.3.0-4285f4?style=flat-square&labelColor=0b1f4d" alt="version 0.3.0" /> <img src="https://img.shields.io/badge/status-alpha-fbbc04?style=flat-square&labelColor=0b1f4d" alt="alpha" /> <img src="https://img.shields.io/badge/python-3.11%2B-4285f4?style=flat-square&logo=python&logoColor=white&labelColor=0b1f4d" alt="Python 3.11+" /> <img src="https://img.shields.io/badge/MCP-server-ea4335?style=flat-square&labelColor=0b1f4d" alt="MCP server" /> <img src="https://img.shields.io/badge/tests-202-34a853?style=flat-square&labelColor=0b1f4d" alt="202 tests" /> <img src="https://img.shields.io/badge/mypy-strict-4285f4?style=flat-square&labelColor=0b1f4d" alt="mypy strict" />
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34a853?style=flat-square&labelColor=0b1f4d" alt="MIT license" /></a> <img src="https://img.shields.io/badge/version-0.4.0-4285f4?style=flat-square&labelColor=0b1f4d" alt="version 0.4.0" /> <img src="https://img.shields.io/badge/status-alpha-fbbc04?style=flat-square&labelColor=0b1f4d" alt="alpha" /> <img src="https://img.shields.io/badge/python-3.11%2B-4285f4?style=flat-square&logo=python&logoColor=white&labelColor=0b1f4d" alt="Python 3.11+" /> <img src="https://img.shields.io/badge/MCP-server-ea4335?style=flat-square&labelColor=0b1f4d" alt="MCP server" /> <img src="https://img.shields.io/badge/tests-205-34a853?style=flat-square&labelColor=0b1f4d" alt="205 tests" /> <img src="https://img.shields.io/badge/mypy-strict-4285f4?style=flat-square&labelColor=0b1f4d" alt="mypy strict" />
 
 <br/>
 
@@ -46,10 +46,17 @@ Details, per-client setup and honest limits: [Integrate](#integrate).
 
 ## Status
 
-`0.3.0` — the coordination engine is implemented and measured. The reference
-bench passes **9 criteria out of 9**, the test suite is green (**202 tests**),
-and the type checker is strict (`mypy --strict`, `Any` banned outside a single
-documented FFI boundary).
+`0.4.0` — the coordination engine is implemented and measured. The reference
+bench passes **9 criteria out of 9**, the test suite is green (**205 tests**: 202 always,
+plus 3 that only run when the `tray` extra is installed),
+and the type checker is strict (`mypy --strict`, 0 error, `Any` banned outside a
+single documented FFI boundary).
+
+The plane now exposes its coordination mode (`solo`/`fleet`) to clients through
+`kyrx://economy`, and ships two local operator tools: a read-only web dashboard
+(`kyrx dashboard`) and a system tray (`kyrx tray`). Next steps are the open
+decisions of `TODO.md`: chaining the audit log across restarts, running the suite
+on Python 3.11-3.13, and multi-process stdio.
 
 | Criterion | Measured | Threshold |
 |---|---|---|

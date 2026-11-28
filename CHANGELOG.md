@@ -4,20 +4,32 @@ All notable changes to KYRX are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-11-28
 
 ### Added
 - The `kyrx://economy` resource now carries the coordination mode
   (`"mode": "solo" | "fleet"`), so a client sees the solo->fleet switch without
   reading `audit.ndjson`. Wire-asserted in the stdio and HTTP e2e tests.
+- Local web dashboard: `kyrx dashboard` serves a read-only page and two JSON
+  endpoints bound to `127.0.0.1` only, with a Host check against DNS rebinding,
+  a per-request CSP nonce and a background sampler thread (ring buffer of 60
+  points) feeding live sparklines for calls, cache hit rate and tool-call
+  throughput.
+- System tray: `kyrx tray` (extra `tray`, `pystray`/`Pillow`) puts the dashboard
+  behind a tray icon: a double-click opens it, the menu runs the bench, writes a
+  client's MCP configuration, opens the data folder and toggles start with
+  Windows. `kyrx tray --install-shortcut` creates a desktop shortcut. The tray
+  hosts the dashboard server, so the icon is the only process to run.
+- CLI: two new sub-commands, `dashboard` and `tray` (plus the `--data-dir`
+  override shared by both).
 
 ### Fixed
 - `mypy --strict` in a bare dev venv: 3 `import-not-found` errors on `PIL`
   (`tray.py`, `test_tray.py`) when the optional `tray` extra is not installed.
   `PIL` gets the same `ignore_missing_imports` override as `pystray` and
   `tiktoken` (typed when installed, tolerated when absent).
-- README: the test-count badge said 182 while the suite runs 202
-  (`pytest`: 202 passed, 3 skipped, Python 3.14.7).
+- README: the test-count badge said 182 while the suite runs 205
+  (`pytest`: 205 passed; 202 always, 3 gated on the `tray` extra, Python 3.14.7).
 
 ## [0.3.0] - 2026-11-15
 
