@@ -49,11 +49,13 @@ class OpenAICompatibleClient:
         model: str,
         api_key: str | None = None,
         timeout_s: float = 30.0,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model = model
         self._api_key = api_key
         self._timeout_s = timeout_s
+        self._transport = transport
         self._last_usage: TokenUsage = TokenUsage(source="unavailable")
         self._last_latency_ms: float = 0.0
 
@@ -76,7 +78,7 @@ class OpenAICompatibleClient:
             "temperature": 0,
         }
         started = time.perf_counter()
-        async with httpx.AsyncClient(timeout=self._timeout_s) as client:
+        async with httpx.AsyncClient(timeout=self._timeout_s, transport=self._transport) as client:
             response = await client.post(
                 f"{self._base_url}/chat/completions",
                 json=payload,
