@@ -20,7 +20,7 @@ import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from wasmtime import Config, Engine, Func, FuncType, Linker, Module, Store, Trap
+from wasmtime import Config, Engine, Func, FuncType, Instance, Linker, Module, Store, Trap
 
 from kyrx.errors import SandboxError, SandboxTimeoutError
 
@@ -127,8 +127,15 @@ class WasmIsolate:
         bridge: HostBridge | None = None,
         call: str | None = None,
         args: tuple[object, ...] = (),
+        on_instance: Callable[[Store, Instance], None] | None = None,
     ) -> SandboxResult:
-        """Instantiate and run a module, then return its result."""
+        """Instantiate and run a module, then return its result.
+
+        ``on_instance`` runs once the module is instantiated and before the
+        export is called: it is how a bridge gets a view of the guest memory
+        (a framebuffer blit reads it, and this wasmtime build passes no
+        caller to host functions).
+        """
         store = Store(self._engine)
         store.set_fuel(self._limits.fuel)
         store.set_limits(memory_size=self._limits.memory_bytes)
@@ -151,6 +158,8 @@ class WasmIsolate:
         try:
             module = Module(self._engine, module_bytes)
             instance = linker.instantiate(store, module)
+            if on_instance is not None:
+                on_instance(store, instance)
             result: object = None
             if call is not None:
                 exports = instance.exports(store)
@@ -165,10 +174,15 @@ class WasmIsolate:
                 host_calls=bridge.calls() if bridge is not None else (),
             )
         except Trap as exc:
+            try:
+                fuel_used = self._limits.fuel - store.get_fuel()
+            except Exception:
+                fuel_used = self._limits.fuel
             raise SandboxTimeoutError(
                 f"the sandbox stopped the module: {exc}",
                 fuel=self._limits.fuel,
                 timeout_ms=self._limits.timeout_ms,
+                fuel_used=fuel_used,
             ) from exc
         except SandboxError:
             raise

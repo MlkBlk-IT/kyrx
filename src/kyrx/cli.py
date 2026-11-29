@@ -25,7 +25,7 @@ from kyrx.config import Settings, Transport, get_settings
 from kyrx.dashboard import DEFAULT_PORT
 from kyrx.dashboard import run as run_dashboard
 from kyrx.economy.ledger import TokenLedger
-from kyrx.errors import ConfigError
+from kyrx.errors import ConfigError, SandboxError
 from kyrx.integrate import (
     CLIENTS,
     DESCRIPTIONS,
@@ -194,6 +194,40 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return _init_file(args, entry)
 
 
+def _cmd_sandbox(args: argparse.Namespace, settings: Settings) -> int:
+    """Run a guest WASM module in the sandbox and print the run report."""
+    from kyrx.sandbox.isolate import SandboxLimits  # noqa: PLC0415
+    from kyrx.sandbox.runtime import SandboxRuntime  # noqa: PLC0415
+
+    timeout_ms = (
+        args.timeout_ms if args.timeout_ms is not None else settings.sandbox_timeout_s * 1000
+    )
+    limits = SandboxLimits(
+        timeout_ms=timeout_ms,
+        memory_bytes=settings.sandbox_memory_bytes,
+        fuel=args.fuel if args.fuel is not None else settings.sandbox_fuel,
+    )
+    try:
+        wasm = args.path.read_bytes()
+        run = SandboxRuntime(limits).run(wasm)
+    except (OSError, SandboxError) as exc:
+        print(f"kyrx sandbox: {exc}", file=sys.stderr)
+        return 1
+    print(
+        json.dumps(
+            {
+                "exitCode": run.exit_code,
+                "fuelUsed": run.fuel_used,
+                "hostCalls": list(run.host_calls),
+                "frames": len(run.frames),
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0 if run.exit_code == 0 else 1
+
+
 def _cmd_token(args: argparse.Namespace) -> int:
     """Generate a bearer token and the environment that makes the HTTP server accept it."""
     token = generate_token()
@@ -274,6 +308,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     token = sub.add_parser("token", help="generate a bearer token for the HTTP transport")
     token.add_argument("--env", action="store_true", help="print only the two KEY=VALUE lines")
+    sandbox = sub.add_parser(
+        "sandbox",
+        help="run a WASM guest module in the sandbox (host functions only, no WASI)",
+    )
+    sandbox_sub = sandbox.add_subparsers(dest="sandbox_command", required=True)
+    sandbox_run = sandbox_sub.add_parser("run", help="instantiate and run a guest module")
+    sandbox_run.add_argument("path", type=Path, help="the guest .wasm file")
+    sandbox_run.add_argument("--fuel", type=int, default=None, help="fuel budget (default: config)")
+    sandbox_run.add_argument(
+        "--timeout-ms", type=int, default=None, help="wall-clock budget (default: config)"
+    )
     return parser
 
 
@@ -308,6 +353,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_dashboard(settings, args.dashboard_port, open_browser=not args.no_open)
         if args.command == "tray":
             return _cmd_tray(args, settings)
+        if args.command == "sandbox":
+            return _cmd_sandbox(args, settings)
         if args.command == "version":
             print(__version__)
         elif args.command == "info":
