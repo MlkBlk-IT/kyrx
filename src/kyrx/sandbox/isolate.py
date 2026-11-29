@@ -20,7 +20,7 @@ import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from wasmtime import Config, Engine, Func, FuncType, Instance, Linker, Module, Store, Trap
+from wasmtime import Config, Engine, Func, FuncType, Global, Instance, Linker, Module, Store, Trap
 
 from kyrx.errors import SandboxError, SandboxTimeoutError
 
@@ -30,6 +30,7 @@ __all__ = [
     "RecordingBridge",
     "SandboxLimits",
     "SandboxResult",
+    "SandboxSession",
     "WasmIsolate",
 ]
 
@@ -106,6 +107,106 @@ class RecordingBridge(HostBridge):
         self._calls.append(name)
 
 
+class SandboxSession:
+    """One instantiated module, metered: fuel, memory limit, epoch deadline.
+
+    A session lets a host call several exports under the same store — the
+    budgets are shared, so a module that burns its fuel on the first calls
+    cannot be re-armed by calling another export. ``close`` stops the
+    watchdog and releases the module.
+    """
+
+    def __init__(
+        self,
+        *,
+        limits: SandboxLimits,
+        engine: Engine,
+        module_bytes: bytes,
+        bridge: HostBridge | None,
+        on_instance: Callable[[Store, Instance], None] | None,
+    ) -> None:
+        self._limits = limits
+        self._fuel = limits.fuel
+        store = Store(engine)
+        store.set_fuel(limits.fuel)
+        store.set_limits(memory_size=limits.memory_bytes)
+        store.set_epoch_deadline(max(1, int(limits.timeout_ms / 1000 / WATCHDOG_TICK_S)))
+        self._store = store
+
+        linker = Linker(engine)
+        if bridge is not None:
+            for name, capability in bridge.capabilities().items():
+                module_name, _, function_name = name.partition(".")
+                linker.define_func(
+                    module_name,
+                    function_name,
+                    capability.signature,
+                    capability.function,
+                )
+        self._bridge = bridge
+
+        self._stop = threading.Event()
+        watchdog = threading.Thread(target=_tick, args=(engine, self._stop), daemon=True)
+        watchdog.start()
+        try:
+            module = Module(engine, module_bytes)
+            self._instance = linker.instantiate(store, module)
+        except Exception:
+            self._stop.set()
+            raise
+        if on_instance is not None:
+            on_instance(store, self._instance)
+
+    def call(self, name: str, *args: object) -> object:
+        """Call one exported function under the shared budgets."""
+        exports = self._instance.exports(self._store)
+        target = exports[name]
+        if not isinstance(target, Func):
+            raise SandboxError(f"export {name!r} is not a function")
+        try:
+            return target(self._store, *args)
+        except Trap as exc:
+            raise self._timeout(exc) from exc
+
+    def global_value(self, name: str) -> int:
+        """Read one exported immutable global (DOOM's key constants)."""
+        target = self._instance.exports(self._store)[name]
+        if not isinstance(target, Global):
+            raise SandboxError(f"export {name!r} is not a global")
+        return int(target.value(self._store))
+
+    def export_names(self) -> tuple[str, ...]:
+        """The module's export names, for introspection by the host."""
+        return tuple(self._instance.exports(self._store))
+
+    def fuel_used(self) -> int:
+        """Fuel burned so far in this session."""
+        try:
+            return self._fuel - self._store.get_fuel()
+        except Exception:
+            return self._fuel
+
+    def host_calls(self) -> tuple[str, ...]:
+        """Every host function the module called so far."""
+        return self._bridge.calls() if self._bridge is not None else ()
+
+    def close(self) -> None:
+        """Stop the watchdog. The session is unusable afterwards."""
+        self._stop.set()
+
+    def _timeout(self, trap: Trap) -> SandboxTimeoutError:
+        try:
+            fuel_used = self._fuel - self._store.get_fuel()
+        except Exception:
+            fuel_used = self._fuel
+        return SandboxTimeoutError(
+            f"the sandbox stopped the module: {trap}",
+            fuel=self._limits.fuel,
+            timeout_ms=self._limits.timeout_ms,
+            fuel_used=fuel_used,
+        )
+
+
 class WasmIsolate:
     """Runs a WASM module under fuel, memory and deadline quotas."""
 
@@ -120,6 +221,32 @@ class WasmIsolate:
     def limits(self) -> SandboxLimits:
         return self._limits
 
+    def session(
+        self,
+        module_bytes: bytes,
+        *,
+        bridge: HostBridge | None = None,
+        on_instance: Callable[[Store, Instance], None] | None = None,
+    ) -> SandboxSession:
+        """Instantiate a module once; the caller drives its exports.
+
+        ``on_instance`` runs once the module is instantiated and before the
+        first export call: it is how a bridge gets a view of the guest
+        memory (this wasmtime build passes no caller to host functions).
+        """
+        try:
+            return SandboxSession(
+                limits=self._limits,
+                engine=self._engine,
+                module_bytes=module_bytes,
+                bridge=bridge,
+                on_instance=on_instance,
+            )
+        except SandboxError:
+            raise
+        except Exception as exc:
+            raise SandboxError(f"the sandbox refused the module: {exc}") from exc
+
     def run(
         self,
         module_bytes: bytes,
@@ -129,68 +256,21 @@ class WasmIsolate:
         args: tuple[object, ...] = (),
         on_instance: Callable[[Store, Instance], None] | None = None,
     ) -> SandboxResult:
-        """Instantiate and run a module, then return its result.
-
-        ``on_instance`` runs once the module is instantiated and before the
-        export is called: it is how a bridge gets a view of the guest memory
-        (a framebuffer blit reads it, and this wasmtime build passes no
-        caller to host functions).
-        """
-        store = Store(self._engine)
-        store.set_fuel(self._limits.fuel)
-        store.set_limits(memory_size=self._limits.memory_bytes)
-        store.set_epoch_deadline(max(1, int(self._limits.timeout_ms / 1000 / WATCHDOG_TICK_S)))
-
-        linker = Linker(self._engine)
-        if bridge is not None:
-            for name, capability in bridge.capabilities().items():
-                module_name, _, function_name = name.partition(".")
-                linker.define_func(
-                    module_name,
-                    function_name,
-                    capability.signature,
-                    capability.function,
-                )
-
-        stop = threading.Event()
-        watchdog = threading.Thread(target=self._tick, args=(stop,), daemon=True)
-        watchdog.start()
+        """Instantiate, call one export once, and release the module."""
+        session = self.session(module_bytes, bridge=bridge, on_instance=on_instance)
         try:
-            module = Module(self._engine, module_bytes)
-            instance = linker.instantiate(store, module)
-            if on_instance is not None:
-                on_instance(store, instance)
-            result: object = None
-            if call is not None:
-                exports = instance.exports(store)
-                target = exports[call]
-                if not isinstance(target, Func):
-                    raise SandboxError(f"export {call!r} is not a function")
-                result = target(store, *args)
-            fuel_used = self._limits.fuel - store.get_fuel()
+            result: object = session.call(call, *args) if call is not None else None
             return SandboxResult(
                 result=result,
-                fuel_used=fuel_used,
-                host_calls=bridge.calls() if bridge is not None else (),
+                fuel_used=session.fuel_used(),
+                host_calls=session.host_calls(),
             )
-        except Trap as exc:
-            try:
-                fuel_used = self._limits.fuel - store.get_fuel()
-            except Exception:
-                fuel_used = self._limits.fuel
-            raise SandboxTimeoutError(
-                f"the sandbox stopped the module: {exc}",
-                fuel=self._limits.fuel,
-                timeout_ms=self._limits.timeout_ms,
-                fuel_used=fuel_used,
-            ) from exc
-        except SandboxError:
+        except SandboxTimeoutError:
             raise
-        except Exception as exc:
-            raise SandboxError(f"the sandbox refused the module: {exc}") from exc
         finally:
-            stop.set()
+            session.close()
 
-    def _tick(self, stop: threading.Event) -> None:
-        while not stop.wait(WATCHDOG_TICK_S):
-            self._engine.increment_epoch()
+
+def _tick(engine: Engine, stop: threading.Event) -> None:
+    while not stop.wait(WATCHDOG_TICK_S):
+        engine.increment_epoch()

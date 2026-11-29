@@ -38,6 +38,8 @@ from kyrx.integrate import (
     root_key,
 )
 from kyrx.mcp.server import run_server
+from kyrx.sandbox.isolate import SandboxLimits
+from kyrx.sandbox.runtime import DoomBridge, SandboxRuntime
 from kyrx.security.token import generate_token
 
 __all__ = ["main"]
@@ -194,38 +196,76 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return _init_file(args, entry)
 
 
-def _cmd_sandbox(args: argparse.Namespace, settings: Settings) -> int:
-    """Run a guest WASM module in the sandbox and print the run report."""
-    from kyrx.sandbox.isolate import SandboxLimits  # noqa: PLC0415
-    from kyrx.sandbox.runtime import SandboxRuntime  # noqa: PLC0415
-
+def _sandbox_limits(args: argparse.Namespace, settings: Settings) -> SandboxLimits:
     timeout_ms = (
         args.timeout_ms if args.timeout_ms is not None else settings.sandbox_timeout_s * 1000
     )
-    limits = SandboxLimits(
+    return SandboxLimits(
         timeout_ms=timeout_ms,
         memory_bytes=settings.sandbox_memory_bytes,
         fuel=args.fuel if args.fuel is not None else settings.sandbox_fuel,
     )
+
+
+def _cmd_sandbox(args: argparse.Namespace, settings: Settings) -> int:
+    """Run a guest WASM module in the sandbox and print the run report."""
+    limits = _sandbox_limits(args, settings)
     try:
         wasm = args.path.read_bytes()
-        run = SandboxRuntime(limits).run(wasm)
+        # The CLI serves the shipped doom.wasm capability catalogue: a guest
+        # may import any of them, and anything else still fails to link.
+        bridge = DoomBridge()
+        result = SandboxRuntime(limits).run(
+            wasm, call=args.call, bridge=bridge, on_instance=bridge.attach
+        )
     except (OSError, SandboxError) as exc:
         print(f"kyrx sandbox: {exc}", file=sys.stderr)
         return 1
     print(
         json.dumps(
             {
-                "exitCode": run.exit_code,
-                "fuelUsed": run.fuel_used,
-                "hostCalls": list(run.host_calls),
-                "frames": len(run.frames),
+                "result": str(result),
+                "fuelUsed": result.fuel_used,
+                "hostCalls": list(result.host_calls),
             },
             indent=2,
             sort_keys=True,
         )
     )
-    return 0 if run.exit_code == 0 else 1
+    return 0
+
+
+def _cmd_sandbox_doom(args: argparse.Namespace, settings: Settings) -> int:
+    """Run the shipped doom.wasm contract under the sandbox quotas."""
+    if args.fuel is None:
+        # Calibration on the shipped shareware module: ~42M fuel per
+        # rendered frame, ~370M per wall-clock tick (the module catches the
+        # clock up). Margin over ticks*400M covers the init.
+        args.fuel = 500_000_000 + args.ticks * 400_000_000
+    limits = _sandbox_limits(args, settings)
+    try:
+        wasm = args.path.read_bytes()
+        wads = tuple(wad.read_bytes() for wad in args.wads)
+        run = SandboxRuntime(limits).run_doom(wasm, ticks=args.ticks, wads=wads)
+    except (OSError, SandboxError) as exc:
+        print(f"kyrx sandbox: {exc}", file=sys.stderr)
+        return 1
+    print(
+        json.dumps(
+            {
+                "ticks": run.ticks,
+                "fuelUsed": run.fuel_used,
+                "fuelPerTick": round(run.fuel_used / max(1, run.ticks)),
+                "frameCount": run.frame_count,
+                "frameSize": (run.width, run.height),
+                "consoleMessages": run.console_messages[:10],
+                "calls": dict(sorted(run.calls.items())),
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
 
 
 def _cmd_token(args: argparse.Namespace) -> int:
@@ -315,8 +355,25 @@ def _build_parser() -> argparse.ArgumentParser:
     sandbox_sub = sandbox.add_subparsers(dest="sandbox_command", required=True)
     sandbox_run = sandbox_sub.add_parser("run", help="instantiate and run a guest module")
     sandbox_run.add_argument("path", type=Path, help="the guest .wasm file")
+    sandbox_run.add_argument(
+        "--call", default="run", help="the exported function to call (default: run)"
+    )
     sandbox_run.add_argument("--fuel", type=int, default=None, help="fuel budget (default: config)")
     sandbox_run.add_argument(
+        "--timeout-ms", type=int, default=None, help="wall-clock budget (default: config)"
+    )
+    sandbox_doom = sandbox_sub.add_parser(
+        "doom", help="start the shipped doom.wasm contract and tick it"
+    )
+    sandbox_doom.add_argument("path", type=Path, help="the doom.wasm module")
+    sandbox_doom.add_argument("--ticks", type=int, default=35, help="game ticks to run")
+    sandbox_doom.add_argument(
+        "--wads", type=Path, nargs="*", default=[], help="extra WAD files, in load order"
+    )
+    sandbox_doom.add_argument(
+        "--fuel", type=int, default=None, help="fuel budget (default: calibrated)"
+    )
+    sandbox_doom.add_argument(
         "--timeout-ms", type=int, default=None, help="wall-clock budget (default: config)"
     )
     return parser
@@ -354,7 +411,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "tray":
             return _cmd_tray(args, settings)
         if args.command == "sandbox":
-            return _cmd_sandbox(args, settings)
+            run = _cmd_sandbox_doom if args.sandbox_command == "doom" else _cmd_sandbox
+            return run(args, settings)
         if args.command == "version":
             print(__version__)
         elif args.command == "info":
