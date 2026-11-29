@@ -58,9 +58,77 @@ def _dir_stats(path: Path) -> tuple[int, int]:
     return count, size
 
 
-def snapshot(settings: Settings) -> dict[str, object]:
-    """Everything the page shows, read from the data directory."""
-    blobs, blob_bytes = _dir_stats(settings.blob_dir)
+def _file_state(path: Path) -> tuple[int, int]:
+    """(mtime, size) of a file, or (-1, -1) when it does not exist."""
+    try:
+        stat = path.stat()
+        return (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return (-1, -1)
+
+
+def _entry_count(path: Path) -> int:
+    """Number of entries in a directory, 0 when it cannot be read."""
+    with contextlib.suppress(OSError):
+        return sum(1 for _ in path.iterdir())
+    return 0
+
+
+class _SamplerCache:
+    """Mtime-keyed cache of the metrics the sampler recomputes every 2 s.
+
+    The journal and the audit file are re-counted only when their (mtime,
+    size) changed; the blob tree only when one of its directories changed —
+    directory mtime plus entry count, since an mtime update can lag on
+    Windows. Blobs are content-addressed and immutable, so a directory
+    state is enough: an added, replaced or collected blob changes its
+    directory.
+    """
+
+    def __init__(self) -> None:
+        self._files: dict[Path, tuple[tuple[int, int], int]] = {}
+        self._dirs: dict[Path, tuple[tuple[tuple[str, int, int, int], ...], tuple[int, int]]] = {}
+
+    def line_count(self, path: Path) -> int:
+        state = _file_state(path)
+        cached = self._files.get(path)
+        if cached is not None and cached[0] == state:
+            return cached[1]
+        count = _count_lines(path)
+        self._files[path] = (state, count)
+        return count
+
+    def dir_stats(self, path: Path) -> tuple[int, int]:
+        states: tuple[tuple[str, int, int, int], ...] = (
+            (path.name, *_file_state(path), _entry_count(path)),
+        )
+        with contextlib.suppress(OSError):
+            for child in path.iterdir():
+                if child.is_dir():
+                    states += ((child.name, *_file_state(child), _entry_count(child)),)
+        state = states
+        cached = self._dirs.get(path)
+        if cached is not None and cached[0] == state:
+            return cached[1]
+        stats = _dir_stats(path)
+        self._dirs[path] = (state, stats)
+        return stats
+
+
+def snapshot(settings: Settings, cache: _SamplerCache | None = None) -> dict[str, object]:
+    """Everything the page shows, read from the data directory.
+
+    With a cache, the journal/audit line counts and the blob tree metrics
+    are reused while the files and directories stay untouched.
+    """
+    if cache is None:
+        blobs, blob_bytes = _dir_stats(settings.blob_dir)
+        journal_entries = _count_lines(settings.journal_path)
+        audit_records = _count_lines(settings.audit_path)
+    else:
+        blobs, blob_bytes = cache.dir_stats(settings.blob_dir)
+        journal_entries = cache.line_count(settings.journal_path)
+        audit_records = cache.line_count(settings.audit_path)
     return {
         "app": "kyrx",
         "version": __version__,
@@ -68,11 +136,16 @@ def snapshot(settings: Settings) -> dict[str, object]:
         "mode": settings.effective_mode,
         "transport": settings.transport,
         "economy": TokenLedger.load(settings.economy_path).snapshot().to_dict(),
-        "journalEntries": _count_lines(settings.journal_path),
-        "auditRecords": _count_lines(settings.audit_path),
+        "journalEntries": journal_entries,
+        "auditRecords": audit_records,
         "blobs": blobs,
         "blobBytes": blob_bytes,
     }
+
+
+def _economy_snapshot(settings: Settings) -> dict[str, object]:
+    """The economy section alone, for the 2 s sampler (no disk metrics)."""
+    return TokenLedger.load(settings.economy_path).snapshot().to_dict()
 
 
 class _History:
@@ -101,19 +174,22 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, settings: Settings, port: int) -> None:
-        super().__init__((HOST, port), _Handler)
+        # Everything is in place before the bind: a failed bind calls
+        # server_close, and a half-initialised server must still close.
         self.settings = settings
+        self.cache = _SamplerCache()
         self.history = _History(HISTORY_LEN)
         self._stop = threading.Event()
         self._sampler = threading.Thread(
             target=self._sample_loop, name="kyrx-dashboard-sampler", daemon=True
         )
+        super().__init__((HOST, port), _Handler)
         self._sampler.start()
 
     def _sample_loop(self) -> None:
         while not self._stop.wait(SAMPLE_INTERVAL):
             with contextlib.suppress(OSError, ValueError):
-                self.history.append(snapshot(self.settings)["economy"])  # type: ignore[arg-type]
+                self.history.append(_economy_snapshot(self.settings))
 
     def server_close(self) -> None:
         self._stop.set()
@@ -146,7 +222,7 @@ class _Handler(BaseHTTPRequestHandler):
         route = self.path.split("?", 1)[0]
         if route == "/api/state":
             try:
-                body = json.dumps(snapshot(server.settings)).encode()
+                body = json.dumps(snapshot(server.settings, cache=server.cache)).encode()
             except (OSError, ValueError) as exc:
                 error = json.dumps({"error": type(exc).__name__}).encode()
                 self._send(HTTPStatus.INTERNAL_SERVER_ERROR, error, "application/json")

@@ -5,14 +5,27 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import socket
+import time
 from collections.abc import Iterator
+from contextlib import closing
 from http.server import ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from kyrx import __version__
 from kyrx.config import Settings
-from kyrx.dashboard import dashboard_url, make_server, probe, snapshot, start
+from kyrx.dashboard import (
+    _SamplerCache,
+    dashboard_url,
+    make_server,
+    probe,
+    run,
+    snapshot,
+    start,
+)
 from kyrx.economy.ledger import TokenLedger
 
 
@@ -130,3 +143,124 @@ def test_probe_recognises_a_kyrx_dashboard_and_nothing_else(served: ThreadingHTT
 
 def test_dashboard_url() -> None:
     assert dashboard_url(8766) == "http://127.0.0.1:8766/"
+
+
+# ------------------------------------------------------------------ sampler
+
+
+def test_the_cache_recounts_a_file_only_when_it_changes(settings: Settings) -> None:
+    cache = _SamplerCache()
+    assert cache.line_count(settings.journal_path) == 0  # absent file
+    settings.data_dir.mkdir(parents=True)
+    settings.journal_path.write_text("{}\n{}\n", encoding="utf-8")
+    assert cache.line_count(settings.journal_path) == 2
+
+    with settings.journal_path.open("a", encoding="utf-8") as handle:
+        handle.write("{}\n")
+    assert cache.line_count(settings.journal_path) == 3
+    assert cache.line_count(settings.journal_path) == 3  # untouched: served from the cache
+
+
+def test_the_cache_restats_the_blob_tree_only_when_a_directory_changes(
+    settings: Settings,
+) -> None:
+    cache = _SamplerCache()
+    assert cache.dir_stats(settings.blob_dir) == (0, 0)
+    settings.blob_dir.mkdir(parents=True)
+    prefix = settings.blob_dir / "ab"
+    prefix.mkdir()
+    (prefix / ("a" * 62)).write_bytes(b"x" * 7)
+    assert cache.dir_stats(settings.blob_dir) == (1, 7)
+
+    (prefix / ("b" * 62)).write_bytes(b"y" * 3)  # a blob lands in an existing prefix
+    assert cache.dir_stats(settings.blob_dir) == (2, 10)
+
+    (prefix / ("a" * 62)).unlink()  # a blob is collected
+    assert cache.dir_stats(settings.blob_dir) == (1, 3)
+
+
+def test_snapshot_through_the_cache_matches_the_uncached_one(settings: Settings) -> None:
+    settings.data_dir.mkdir(parents=True)
+    settings.journal_path.write_text("{}\n", encoding="utf-8")
+
+    assert snapshot(settings, cache=_SamplerCache()) == snapshot(settings)
+
+
+def test_the_sampler_appends_history_points_and_the_history_serves_them(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("kyrx.dashboard.SAMPLE_INTERVAL", 0.05)
+    server = make_server(settings, 0)
+    start(server)
+    try:
+        time.sleep(0.3)
+        status, _, body = _get(server, "/api/history")
+        payload = json.loads(body)
+        assert status == 200
+        assert payload["intervalSec"] == 0.05
+        assert len(payload["points"]) >= 2
+        assert payload["points"][-1]["t"] > payload["points"][0]["t"]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_broken_snapshot_answers_500(
+    served: ThreadingHTTPServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise ValueError("broken snapshot")
+
+    monkeypatch.setattr("kyrx.dashboard.snapshot", broken)
+
+    status, _, body = _get(served, "/api/state")
+    assert status == 500
+    assert json.loads(body) == {"error": "ValueError"}
+
+
+# --------------------------------------------------------------- foreground
+
+
+def test_run_opens_the_running_dashboard_without_a_second_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[str] = []
+
+    def open_browser(url: str) -> None:
+        opened.append(url)
+
+    monkeypatch.setattr("kyrx.dashboard.probe", lambda _port, _timeout=0.6: True)
+    monkeypatch.setattr("kyrx.dashboard.webbrowser", SimpleNamespace(open=open_browser))
+
+    assert run(Settings(data_dir=tmp_path / "var")) == 0
+    assert opened == [dashboard_url(8766)]
+
+
+def test_run_reports_a_port_it_cannot_bind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("kyrx.dashboard.probe", lambda _port, _timeout=0.6: False)
+    monkeypatch.setattr("kyrx.dashboard.webbrowser", SimpleNamespace(open=lambda _url: None))
+    with closing(socket.socket()) as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(1)
+        port = int(sock.getsockname()[1])
+
+        assert run(Settings(data_dir=tmp_path / "var"), port) == 2
+
+
+def test_run_serves_until_interrupted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _Interrupted:
+        def serve_forever(self) -> None:
+            raise KeyboardInterrupt
+
+        def server_close(self) -> None:
+            return
+
+    monkeypatch.setattr("kyrx.dashboard.probe", lambda _port, _timeout=0.6: False)
+    monkeypatch.setattr("kyrx.dashboard.make_server", lambda _settings, _port: _Interrupted())
+    monkeypatch.setattr("kyrx.dashboard.webbrowser", SimpleNamespace(open=lambda _url: None))
+
+    assert run(Settings(data_dir=tmp_path / "var")) == 0
