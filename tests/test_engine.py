@@ -8,7 +8,7 @@ import pytest
 
 from kyrx.config import Settings
 from kyrx.engine import Engine
-from kyrx.errors import LeaseNotHeldError, ValidationError
+from kyrx.errors import LeaseNotHeldError, NotFoundError, ValidationError
 from kyrx.mcp.schemas import NativeStep
 from kyrx.mcp.server import build_server
 from kyrx.trace.replay import compare_projections, replay_projection
@@ -122,6 +122,83 @@ async def test_the_projection_is_replayable(settings: Settings) -> None:
 
     compare_projections(live, replayed)
     assert live.payload == replayed.payload
+
+
+async def test_restore_rebuilds_the_state_of_a_restart(settings: Settings) -> None:
+    """A fresh engine on the same data dir finds the plans and the entries."""
+    engine = Engine(settings)
+    dag_id = await engine.intent("do the thing", 1000, _plan())
+    node = engine.plans[dag_id].nodes[0]
+    await engine.claim(node.id, "agent-1")
+    published = await engine.publish(node.id, _inline("the result"), "summary")
+
+    fresh = Engine(settings)
+    await fresh.restore()
+
+    assert dag_id in fresh.plans
+    assert fresh.plans[dag_id].nodes == engine.plans[dag_id].nodes
+    entries = await fresh.board.versions_prefix(f"dag/{dag_id}/")
+    assert [(entry.seq, entry.artifact) for entry in entries] == [
+        (published.seq, published.artifact)
+    ]
+    assert await fresh.read(handle=published.artifact, tier=3) == "the result"
+
+
+async def test_restore_is_idempotent(settings: Settings) -> None:
+    """Restoring twice on the same engine lands on the same state."""
+    engine = Engine(settings)
+    dag_id = await engine.intent("do the thing", 1000, _plan())
+    node = engine.plans[dag_id].nodes[0]
+    await engine.claim(node.id, "agent-1")
+    await engine.publish(node.id, _inline("the result"), "summary")
+
+    await engine.restore()
+    keys = await engine.board.keys()
+    versions = await engine.board.versions_prefix(f"dag/{dag_id}/")
+    await engine.restore()
+
+    assert await engine.board.keys() == keys
+    assert await engine.board.versions_prefix(f"dag/{dag_id}/") == versions
+    assert len(engine.plans) == 1
+
+
+async def test_restore_reports_entries_whose_blob_went_missing(
+    settings: Settings,
+) -> None:
+    """A lost blob is reported through the metrics, never fatal at startup."""
+    engine = Engine(settings)
+    dag_id = await engine.intent("do the thing", 1000, _plan())
+    node = engine.plans[dag_id].nodes[0]
+    await engine.claim(node.id, "agent-1")
+    published = await engine.publish(node.id, _inline("the result"), "summary")
+    for blob in settings.blob_dir.rglob("*"):
+        if blob.is_file():
+            blob.unlink()
+
+    fresh = Engine(settings)
+    await fresh.restore()  # must not raise
+
+    assert fresh.metrics.counter("restore.orphan_artifacts") == 1
+    with pytest.raises(NotFoundError):
+        await fresh.read(handle=published.artifact, tier=3)
+
+
+async def test_restore_skips_a_truncated_journal_line(settings: Settings) -> None:
+    """A crash mid-append does not abort the startup."""
+    engine = Engine(settings)
+    dag_id = await engine.intent("do the thing", 1000, _plan())
+    node = engine.plans[dag_id].nodes[0]
+    await engine.claim(node.id, "agent-1")
+    await engine.publish(node.id, _inline("the result"), "summary")
+    with engine.journal.path.open("a", encoding="utf-8") as fh:
+        fh.write('{"type":"entry.written","key":"dag/' + dag_id)
+
+    fresh = Engine(settings)
+    await fresh.restore()
+
+    assert fresh.metrics.counter("restore.corrupt_lines") == 1
+    entries = await fresh.board.versions_prefix(f"dag/{dag_id}/")
+    assert len(entries) == 1
 
 
 async def test_the_surface_exposes_the_ten_tools(settings: Settings) -> None:

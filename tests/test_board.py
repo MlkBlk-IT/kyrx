@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from kyrx.board.blackboard import Blackboard
-from kyrx.board.journal import Journal
+from kyrx.board.journal import Journal, PlanCreatedEvent
 from kyrx.errors import KeyViolationError, NotFoundError
+from kyrx.mcp.schemas import NativeStep
 from kyrx.store.blobstore import BlobStore
 from kyrx.types import Producer
 
@@ -96,6 +97,43 @@ async def test_replay_rebuilds_the_same_state(
     assert await replayed.keys() == await board.keys()
     assert await replayed.latest(KEY) == await board.latest(KEY)
     assert await replayed.versions(KEY) == await board.versions(KEY)
+
+
+async def test_replay_skips_a_truncated_line(
+    board: Blackboard, store: BlobStore, journal: Journal
+) -> None:
+    """A crash mid-append leaves a partial tail line: it committed nothing."""
+    handle = _handle(store)
+    await board.write(key=KEY, artifact=handle)
+    with journal.path.open("a", encoding="utf-8") as fh:
+        fh.write('{"type":"entry.written","key":"dag/1/main/a"')
+
+    replayed = await Blackboard.replay(store=store, journal=journal)
+
+    assert await replayed.keys() == [KEY]
+    assert await replayed.latest(KEY) == await board.latest(KEY)
+    assert journal.corrupt_lines == 1
+
+
+async def test_replay_ignores_plan_events(
+    store: BlobStore, journal: Journal
+) -> None:
+    """Plan events concern the planner; the board projects entries only."""
+    handle = _handle(store)
+    board = Blackboard(store=store, journal=journal)
+    await board.write(key=KEY, artifact=handle)
+    await journal.append(
+        PlanCreatedEvent(
+            dag_id="1",
+            branch="main",
+            budget_tokens=1000,
+            steps=(NativeStep(name="a"),),
+        )
+    )
+
+    replayed = await Blackboard.replay(store=store, journal=journal)
+
+    assert await replayed.keys() == [KEY]
 
 
 async def test_journal_is_append_only(

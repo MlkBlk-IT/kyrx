@@ -11,11 +11,12 @@ import asyncio
 from pathlib import Path
 from typing import Annotated, Literal, TextIO
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from kyrx.mcp.schemas import NativeStep
 from kyrx.types import Handle, Key
 
-__all__ = ["EntryWrittenEvent", "Journal", "JournalEvent"]
+__all__ = ["EntryWrittenEvent", "Journal", "JournalEvent", "PlanCreatedEvent"]
 
 
 class EntryWrittenEvent(BaseModel):
@@ -47,7 +48,26 @@ class NodeStatusEvent(BaseModel):
     status: str
 
 
-JournalEvent = Annotated[EntryWrittenEvent | NodeStatusEvent, Field(discriminator="type")]
+class PlanCreatedEvent(BaseModel):
+    """One plan materialisation, so a restart re-derives the same plan.
+
+    The event carries the native steps exactly as ``intent`` received them:
+    ``NativePlanner.derive`` is pure, so replaying the event rebuilds a
+    plan identical to the one the live engine held (I7).
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    type: Literal["plan.created"] = "plan.created"
+    dag_id: str
+    branch: str
+    budget_tokens: int = Field(ge=1)
+    steps: tuple[NativeStep, ...] = Field(min_length=1)
+
+
+JournalEvent = Annotated[
+    EntryWrittenEvent | NodeStatusEvent | PlanCreatedEvent, Field(discriminator="type")
+]
 
 _EVENT_ADAPTER: TypeAdapter[JournalEvent] = TypeAdapter(JournalEvent)
 
@@ -59,6 +79,7 @@ class Journal:
         self._path = path
         self._lock = asyncio.Lock()
         self._handle: TextIO | None = None
+        self._corrupt_lines = 0
 
     @property
     def path(self) -> Path:
@@ -83,15 +104,31 @@ class Journal:
             self._handle.close()
             self._handle = None
 
+    @property
+    def corrupt_lines(self) -> int:
+        """Lines a read_all could not parse, e.g. an append cut by a crash.
+
+        The journal is append-only: a partial line carries no committed
+        event, so replay skips it instead of failing the startup on it.
+        """
+        return self._corrupt_lines
+
     async def read_all(self) -> list[JournalEvent]:
-        """Read every event, in the order they were appended."""
+        """Read every event, in the order they were appended.
+
+        A line that fails to parse is skipped and counted in
+        :attr:`corrupt_lines`; it never aborts the read.
+        """
         async with self._lock:
             raw = await asyncio.to_thread(self._read_raw)
         events: list[JournalEvent] = []
         for line in raw.splitlines():
             if not line.strip():
                 continue
-            events.append(_EVENT_ADAPTER.validate_json(line))
+            try:
+                events.append(_EVENT_ADAPTER.validate_json(line))
+            except ValidationError:
+                self._corrupt_lines += 1
         return events
 
     def _read_raw(self) -> str:

@@ -19,7 +19,7 @@ from typing import Literal
 from uuid import uuid4
 
 from kyrx.board.blackboard import Blackboard
-from kyrx.board.journal import Journal
+from kyrx.board.journal import Journal, PlanCreatedEvent
 from kyrx.cache.cache import ScopedCache
 from kyrx.cache.invalidation import Scope
 from kyrx.config import Settings
@@ -142,6 +142,40 @@ class Engine:
             )
         return cls(settings, client=client)
 
+    # ---------------------------------------------------------------- restore
+
+    async def restore(self) -> None:
+        """Rebuild the plans and the board from the journal, before serving.
+
+        D8 makes the journal plus the blobs the persisted state, so a restart
+        re-derives every journalled plan through the pure planner (I7: the
+        replay is byte-identical) and replays the board events. Leases are
+        memory-only by design and are not restored. A truncated journal line
+        is skipped (the append never committed), and an entry whose blob went
+        missing is reported through the metrics rather than aborting the
+        startup.
+        """
+        events = await self.journal.read_all()
+        self.board = await Blackboard.replay(store=self.store, journal=self.journal, events=events)
+        for event in events:
+            if not isinstance(event, PlanCreatedEvent):
+                continue
+            self.plans[event.dag_id] = self.planner.derive(
+                dag_id=event.dag_id,
+                steps=list(event.steps),
+                branch=event.branch,
+                budget_tokens=event.budget_tokens,
+            )
+        orphans = 0
+        for handle in await self.board.live_artifacts():
+            if not self.store.has(handle):
+                orphans += 1
+        if orphans:
+            self.metrics.increment("restore.orphan_artifacts", orphans)
+        if self.journal.corrupt_lines:
+            self.metrics.increment("restore.corrupt_lines", self.journal.corrupt_lines)
+        self.metrics.increment("restore.plans", len(self.plans))
+
     # ------------------------------------------------------------------ mode
 
     @property
@@ -251,6 +285,14 @@ class Engine:
             budget_tokens=budget_tokens,
         )
         self.plans[dag_id] = plan
+        await self.journal.append(
+            PlanCreatedEvent(
+                dag_id=dag_id,
+                branch=plan.branch,
+                budget_tokens=budget_tokens,
+                steps=tuple(steps),
+            )
+        )
         self.metrics.increment("intent.calls")
         self.ledger.record("intent", served=count_tokens(intent), avoided=0)
         return dag_id

@@ -45,6 +45,7 @@ def build_server(settings: Settings, engine: Engine | None = None) -> MCPServer[
     async def lifespan(_server: MCPServer[object]) -> AsyncIterator[None]:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         settings.blob_dir.mkdir(parents=True, exist_ok=True)
+        await resolved.restore()
         yield
 
     server: MCPServer[object] = MCPServer(

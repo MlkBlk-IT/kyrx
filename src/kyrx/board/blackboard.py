@@ -13,7 +13,13 @@ from collections.abc import Sequence
 
 from pydantic import TypeAdapter, ValidationError
 
-from kyrx.board.journal import EntryWrittenEvent, Journal, JournalEvent, NodeStatusEvent
+from kyrx.board.journal import (
+    EntryWrittenEvent,
+    Journal,
+    JournalEvent,
+    NodeStatusEvent,
+    PlanCreatedEvent,
+)
 from kyrx.board.sequence import SequenceAllocator
 from kyrx.errors import KeyViolationError, NotFoundError
 from kyrx.store.blobstore import BlobStore
@@ -36,10 +42,20 @@ class Blackboard:
         self._write_lock = asyncio.Lock()
 
     @classmethod
-    async def replay(cls, *, store: BlobStore, journal: Journal) -> Blackboard:
-        """Rebuild a blackboard from the journal."""
+    async def replay(
+        cls,
+        *,
+        store: BlobStore,
+        journal: Journal,
+        events: list[JournalEvent] | None = None,
+    ) -> Blackboard:
+        """Rebuild a blackboard from the journal.
+
+        The events may be preloaded (the engine restores the board and the
+        plans from one read); they are read from the journal otherwise.
+        """
         board = cls(store=store, journal=journal)
-        for event in await journal.read_all():
+        for event in (events if events is not None else await journal.read_all()):
             board._apply(event)
         return board
     @property
@@ -149,6 +165,8 @@ class Blackboard:
         return handles
 
     def _apply(self, event: JournalEvent) -> None:
+        if isinstance(event, PlanCreatedEvent):
+            return  # a plan event concerns the planner, not the board
         if isinstance(event, NodeStatusEvent):
             self._statuses[event.key] = event.status
             return

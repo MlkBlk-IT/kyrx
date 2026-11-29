@@ -154,6 +154,53 @@ async def test_stdio_switches_to_fleet_when_a_second_agent_claims(tmp_path: Path
     assert tools == ["intent", "manifest", "claim", "engine", "claim"]
 
 
+async def test_state_survives_a_restart(tmp_path: Path) -> None:
+    """A fresh process on the same data dir serves what the last one stored.
+
+    D8 makes the journal plus the blobs the persisted state: a restart must
+    re-derive the plans and rebuild the board, not answer not_found.
+    """
+    data = tmp_path / "var"
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "kyrx", "serve", "--transport", "stdio"],
+        env={"KYRX_DATA_DIR": str(data)},
+    )
+
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        plan = await session.call_tool(
+            "intent", {"intent": "e2e", "budgetTokens": 1000, "steps": _STEPS}
+        )
+        assert plan.structured_content is not None
+        dag_id = plan.structured_content["dagId"]
+        manifest = await session.call_tool("manifest", {"dagId": dag_id})
+        assert manifest.structured_content is not None
+        nodes = manifest.structured_content["nodeIds"]
+        claim = await session.call_tool("claim", {"nodeId": nodes[0], "agentId": "e2e"})
+        assert claim.structured_content is not None
+        published = await session.call_tool(
+            "publish", {"nodeId": nodes[0], "artifactRef": HELLO, "summary": "done"}
+        )
+        assert published.structured_content is not None
+        artifact = published.structured_content["artifact"]
+
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        restored = await session.call_tool("manifest", {"dagId": dag_id})
+        assert not restored.is_error
+        assert restored.structured_content is not None
+        assert restored.structured_content["nodeIds"] == nodes
+
+        content = await session.call_tool("read", {"handle": artifact, "tier": 3})
+        assert not content.is_error
+        assert "hello" in str(content.content)
+
+        trace = await session.call_tool("trace", {"dagId": dag_id})
+        assert trace.structured_content is not None
+        assert len(trace.structured_content["entries"]) == 1
+
+
 def _free_port() -> int:
     with closing(socket.socket()) as sock:
         sock.bind(("127.0.0.1", 0))
