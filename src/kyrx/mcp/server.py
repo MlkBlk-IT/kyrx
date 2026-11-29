@@ -46,7 +46,10 @@ def build_server(settings: Settings, engine: Engine | None = None) -> MCPServer[
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         settings.blob_dir.mkdir(parents=True, exist_ok=True)
         await resolved.restore()
-        yield
+        try:
+            yield
+        finally:
+            resolved.journal.close()
 
     server: MCPServer[object] = MCPServer(
         name="kyrx",

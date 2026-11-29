@@ -201,6 +201,34 @@ async def test_restore_skips_a_truncated_journal_line(settings: Settings) -> Non
     assert len(entries) == 1
 
 
+async def test_claim_and_project_report_their_latency(settings: Settings) -> None:
+    engine = Engine(settings)
+    dag_id = await engine.intent("do the thing", 1000, _plan())
+    node = engine.plans[dag_id].nodes[0]
+    await engine.claim(node.id, "agent-1")
+    await engine.publish(node.id, _inline("the result"), "summary")
+
+    await engine.project(dag_id, 1)
+
+    assert len(engine.metrics.samples("claim.latency")) == 1
+    assert len(engine.metrics.samples("project.latency")) == 1
+    assert engine.metrics.percentile("claim.latency", 95) > 0.0
+
+
+async def test_the_server_lifespan_closes_the_journal(settings: Settings) -> None:
+    engine = Engine(settings)
+    server = build_server(settings, engine)
+    await engine.intent("do the thing", 1000, _plan())
+    assert engine.journal.closed is False
+
+    lifespan = server.settings.lifespan
+    assert lifespan is not None
+    async with lifespan(server):
+        pass
+
+    assert engine.journal.closed is True
+
+
 async def test_the_surface_exposes_the_ten_tools(settings: Settings) -> None:
     server = build_server(settings)
 

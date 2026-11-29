@@ -347,28 +347,33 @@ class Engine:
 
     async def claim(self, node_id: str, agent_id: str) -> ClaimOutput:
         """Take a node exclusively, or report the result already in flight."""
-        self.observe_agent(agent_id)
-        outcome = await self.leases.claim(node_id, agent_id)
-        self.metrics.increment("claim.calls")
-        if outcome.granted and outcome.lease is not None:
-            await self.board.set_status(
-                node_id=node_id,
-                key=self._key_of_node(node_id),
-                status="leased",
-            )
+        started = time.perf_counter()
+        try:
+            self.observe_agent(agent_id)
+            outcome = await self.leases.claim(node_id, agent_id)
+            self.metrics.increment("claim.calls")
+            if outcome.granted and outcome.lease is not None:
+                await self.board.set_status(
+                    node_id=node_id,
+                    key=self._key_of_node(node_id),
+                    status="leased",
+                )
+                self.ledger.record("claim", served=count_tokens(node_id), avoided=0)
+                return ClaimOutput(
+                    node_id=node_id,
+                    agent_id=agent_id,
+                    lease_id=outcome.lease.id,
+                    expires_at=outcome.lease.expires_at,
+                )
             self.ledger.record("claim", served=count_tokens(node_id), avoided=0)
             return ClaimOutput(
                 node_id=node_id,
                 agent_id=agent_id,
-                lease_id=outcome.lease.id,
-                expires_at=outcome.lease.expires_at,
+                inflight_handle=outcome.inflight_handle,
             )
-        self.ledger.record("claim", served=count_tokens(node_id), avoided=0)
-        return ClaimOutput(
-            node_id=node_id,
-            agent_id=agent_id,
-            inflight_handle=outcome.inflight_handle,
-        )
+        finally:
+            # Wall-clock values live in the metrics channel only (D6).
+            self.metrics.observe("claim.latency", time.perf_counter() - started)
 
     async def beat(self, lease_id: str) -> None:
         """Renew a lease."""
@@ -499,33 +504,38 @@ class Engine:
 
     async def project(self, dag_id: str, tier: int) -> Projection:
         """Render the state of a DAG at a tier, from the cache when possible."""
-        plan = self.plans.get(dag_id)
-        scope = self._plan_scope(plan)
-        cache_key = f"projection:{dag_id}:{tier}"
-        cached = self.cache.get(cache_key)
-        if cached is not None:
-            projection = Projection.from_payload(dag_id, tier, cached)
-            self.metrics.increment("project.cache_hit")
-            self.ledger.record("project", served=projection.token_estimate, avoided=0)
-            return projection
+        started = time.perf_counter()
+        try:
+            plan = self.plans.get(dag_id)
+            scope = self._plan_scope(plan)
+            cache_key = f"projection:{dag_id}:{tier}"
+            cached = self.cache.get(cache_key)
+            if cached is not None:
+                projection = Projection.from_payload(dag_id, tier, cached)
+                self.metrics.increment("project.cache_hit")
+                self.ledger.record("project", served=projection.token_estimate, avoided=0)
+                return projection
 
-        entries = await self.board.versions_prefix(f"dag/{dag_id}/")
-        projection = project_state(
-            dag_id,
-            entries,
-            tier,
-            reader=self.store.get,
-            statuses=self.board.statuses_by_key(),
-        )
-        self.cache.put(cache_key, projection.payload, scope)
-        naive = self._naive_cost([entry.artifact for entry in entries if entry.artifact])
-        self.metrics.increment("project.calls")
-        self.ledger.record(
-            "project",
-            served=projection.token_estimate,
-            avoided=max(0, naive - projection.token_estimate),
-        )
-        return projection
+            entries = await self.board.versions_prefix(f"dag/{dag_id}/")
+            projection = project_state(
+                dag_id,
+                entries,
+                tier,
+                reader=self.store.get,
+                statuses=self.board.statuses_by_key(),
+            )
+            self.cache.put(cache_key, projection.payload, scope)
+            naive = self._naive_cost([entry.artifact for entry in entries if entry.artifact])
+            self.metrics.increment("project.calls")
+            self.ledger.record(
+                "project",
+                served=projection.token_estimate,
+                avoided=max(0, naive - projection.token_estimate),
+            )
+            return projection
+        finally:
+            # Wall-clock values live in the metrics channel only (D6).
+            self.metrics.observe("project.latency", time.perf_counter() - started)
 
     # ------------------------------------------------------------------ trace
 

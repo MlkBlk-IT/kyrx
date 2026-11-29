@@ -113,6 +113,11 @@ class Journal:
         """
         return self._corrupt_lines
 
+    @property
+    def closed(self) -> bool:
+        """Whether the write handle is closed (a read re-opens nothing)."""
+        return self._handle is None
+
     async def read_all(self) -> list[JournalEvent]:
         """Read every event, in the order they were appended.
 
