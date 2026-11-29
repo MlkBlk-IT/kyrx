@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/kyrx-hero.svg" width="100%" alt="KYRX - content-addressed coordination plane for LLM agent fleets" />
+<img src="https://raw.githubusercontent.com/MlkBlk-IT/kyrx/main/assets/mlkblk-banner-v5.svg" width="100%" alt="KYRX - content-addressed coordination plane for LLM agent fleets" />
 
 <br/>
 
@@ -31,6 +31,16 @@
 | 🔗 Handles, not prose | 🧮 Deterministic first | 🔒 Fails closed |
 |---|---|---|
 | Artifacts are named by `blake3(content)`. No full context ever crosses an agent boundary — only handles, diffs and projections. | Reducers compute the state. The model is called only on ambiguous steps: **6 calls** for a 40-step reference plan. | Bearer-only HTTP, per-actor rate limits, hash-chained audit trail, fuel-metered WASM sandbox. |
+
+## What's new — 2026-11-28 — Repository hygiene & unified visuals
+
+| Tag | Change | Evidence |
+|---|---|---|
+| 🔐 security | Full-history secret scan | gitleaks 8.30.1 · all branches · 0 findings |
+| 🧹 privacy | Git history sanitised: author identity → GitHub noreply; local network details redacted | verified on a fresh clone: 0 occurrences |
+| 🛡️ hardening | GitHub secret scanning + push protection enabled | repository settings |
+| 🎨 visuals | Unified MLKBLK banner v5 (same design system as the profile) | `assets/mlkblk-banner-v5.svg` |
+| ⚠️ note | Commit SHAs changed with the history rewrite — re-clone, or `git fetch && git reset --hard origin/<branch>` | — |
 
 ## Quickstart
 
