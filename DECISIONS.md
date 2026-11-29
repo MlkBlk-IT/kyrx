@@ -235,17 +235,22 @@ publish events, not the hot path.
 
 ## D13 — Python 3.14 is the floor
 
-**Status:** accepted · **Date:** 2026-11-05
+**Status:** superseded in part · **Date:** 2026-11-05 · **Addendum:** 2026-11-29
 
-The package requires `>=3.14,<3.15`. Python 3.12 was supported during the
+The package required `>=3.14,<3.15`. Python 3.12 was supported during the
 skeleton phase and dropped when the product directive settled on 3.14.
 
 *Rationale:* a premium product is built on one runtime, not five. Every
 dependency (blake3, wasmtime, the MCP SDK, pydantic) ships 3.14 wheels, so
 nothing is pinned to a source build.
 
-*Consequence:* the development environment is a 3.14 virtual environment, and
-the CI matrix targets 3.14 only.
+*Addendum 2026-11-29:* the universal-integration work (2026-11-15) lowered
+`requires-python` to `>=3.11` so the shipped command can be installed with
+the interpreter a client machine already has; the dev runtime stays 3.14.
+The full suite is now verified on 3.11.15, 3.12.10 and 3.14.7 (3.13 is not
+present on the development machine and has not been verified). The
+"classifier list" and `requires-python` remain the source of truth over
+this decision's original text.
 
 ---
 
