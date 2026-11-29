@@ -7,6 +7,8 @@ asked first: who did what, and can the record be trusted.
 
 from __future__ import annotations
 
+import json
+import os
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,9 +17,39 @@ from blake3 import blake3
 
 from kyrx.reduce.projection import canonical_bytes
 
-__all__ = ["AuditLog", "AuditRecord"]
+__all__ = ["AuditLog", "AuditRecord", "chain_tail"]
 
 GENESIS = "0" * 64
+
+_TAIL_WINDOW_BYTES = 65536
+
+
+def chain_tail(path: Path) -> tuple[str, int]:
+    """The graft point of an audit file: (hash to chain onto, next record index).
+
+    Genesis and 0 when the file is absent, empty, or its tail cannot be
+    verified — a torn last line (a crash mid-append) is never continued.
+    """
+    try:
+        with path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            window = min(size, _TAIL_WINDOW_BYTES)
+            handle.seek(size - window)
+            tail = handle.read().decode("utf-8", errors="replace")
+        lines = [line for line in tail.splitlines() if line.strip()]
+        if not lines:
+            return GENESIS, 0
+        digest, payload = lines[-1].split(" ", 1)
+        if blake3(payload.encode("utf-8")).hexdigest() != digest:
+            return GENESIS, 0
+        body: dict[str, object] = json.loads(payload)
+        index = body.get("index")
+        if not isinstance(index, int):
+            return GENESIS, 0
+        return digest, index + 1
+    except (OSError, ValueError):
+        return GENESIS, 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +72,12 @@ class AuditLog:
     def __init__(self, path: Path | None = None) -> None:
         self._path = path
         self._records: list[AuditRecord] = []
-        self._last_hash = GENESIS
+        # D19: the chain continues across restarts. A persistent log grafts
+        # itself onto the tail of the file; a memory-only one starts at
+        # genesis and grafts at attach time.
+        base = chain_tail(path) if path is not None else (GENESIS, 0)
+        self._chain_base, self._index_base = base
+        self._last_hash = self._chain_base
         # Calls reach the log from several threads: the chain position, the
         # in-memory append and the disk write must be one atomic step.
         self._lock = threading.Lock()
@@ -65,7 +102,7 @@ class AuditLog:
         chain order.
         """
         with self._lock:
-            index = len(self._records)
+            index = self._index_base + len(self._records)
             payload = self._payload(
                 index=index,
                 ts=ts,
@@ -94,14 +131,54 @@ class AuditLog:
     def attach(self, path: Path) -> None:
         """Start persisting to ``path``, keeping the history already held.
 
-        The records recorded so far are written first, so the file holds one
-        unbroken chain from the genesis record.
+        D19: the file may already carry a chain (a previous run). The records
+        recorded so far are re-chained onto its last hash before being
+        written, so the file holds one unbroken chain across restarts.
         """
         with self._lock:
             if self._path is not None:
                 return
+            base, index = chain_tail(path)
             self._path = path
+            if base != GENESIS or index:
+                self._chain_base = base
+                self._index_base = index
+                self._records = self._rechain(self._records, index_base=index, prev=base)
+                self._last_hash = self._records[-1].hash if self._records else base
             self._write(self._records)
+
+    def _rechain(
+        self, records: list[AuditRecord], *, index_base: int, prev: str
+    ) -> list[AuditRecord]:
+        """Re-hash the held records onto an existing on-disk chain. Caller holds the lock."""
+        rechained: list[AuditRecord] = []
+        previous = prev
+        for offset, record in enumerate(records):
+            index = index_base + offset
+            payload = self._payload(
+                index=index,
+                ts=record.ts,
+                tool=record.tool,
+                actor=record.actor,
+                outcome=record.outcome,
+                detail=record.detail,
+                prev=previous,
+            )
+            digest = blake3(payload).hexdigest()
+            rechained.append(
+                AuditRecord(
+                    index=index,
+                    ts=record.ts,
+                    tool=record.tool,
+                    actor=record.actor,
+                    outcome=record.outcome,
+                    detail=record.detail,
+                    prev_hash=previous,
+                    hash=digest,
+                )
+            )
+            previous = digest
+        return rechained
 
     @property
     def persistent(self) -> bool:
@@ -157,8 +234,12 @@ class AuditLog:
         return list(self._records)
 
     def verify(self) -> bool:
-        """Whether the chain is intact."""
-        previous = GENESIS
+        """Whether the chain is intact.
+
+        Verified from the hash the chain was grafted onto (the tail of the
+        file, or genesis): the records before it live on disk, not in memory.
+        """
+        previous = self._chain_base
         for record in self._records:
             if record.prev_hash != previous:
                 return False

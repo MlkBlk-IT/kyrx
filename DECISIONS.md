@@ -353,6 +353,35 @@ honest; a foreign FFI is not domain code.
 
 ---
 
+## D19 — The audit chain continues across restarts
+
+**Status:** accepted · **Date:** 2026-11-29
+
+At startup, a fleet process reads the tail of `audit.ndjson` and grafts its
+first record onto the last hash on disk — genesis when the file is absent,
+empty, or when its tail cannot be verified. A solo session that later
+escalates re-chains its in-memory history onto the file at attach time. In
+solo mode, where the audit trail is memory-only by design (Rounds 4-5),
+nothing changes.
+
+*Rationale:* the chain answers "can the record be trusted". A chain that
+restarted at genesis on every run could not answer it for anything that
+happened before the restart, which is exactly when the question matters.
+
+*Rejected:* restarting at genesis per run (the previous behaviour) — a
+restart was a free tampering window: every record written before it could
+be altered without breaking any chain a running server would verify.
+*Rejected:* loading the whole past chain in memory — the file is the
+evidence; a new process only needs its tail (the last 64 KiB) to extend it.
+
+*Consequence:* on-disk indexes keep counting across runs, and the disk
+carries one unbroken chain from the genesis record, whatever the sequence
+of fleet and solo runs. A torn last line (a crash mid-append) makes the
+next process restart at genesis: the chain is never continued on a tail it
+cannot verify, and the torn record stays visibly attached to nothing.
+
+---
+
 ## Open questions
 
 | # | Question | Blocks | Proposed default |

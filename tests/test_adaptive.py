@@ -35,10 +35,10 @@ async def _call(engine: Engine, tool: str = "read", actor: str = "a") -> None:
         pass
 
 
-def _disk_chain(path: Path) -> list[dict[str, str]]:
+def _disk_chain(path: Path) -> list[dict[str, object]]:
     """Read the audit file back and check every link of the chain."""
     previous = GENESIS
-    records: list[dict[str, str]] = []
+    records: list[dict[str, object]] = []
     for line in path.read_text(encoding="utf-8").splitlines():
         digest, payload = line.split(" ", 1)
         assert blake3(payload.encode("utf-8")).hexdigest() == digest
@@ -46,7 +46,7 @@ def _disk_chain(path: Path) -> list[dict[str, str]]:
         assert body["prev"] == previous
         assert body["index"] == len(records)
         previous = digest
-        records.append(body)
+        records.append({**body, "hash": digest})
     return records
 
 
@@ -239,3 +239,68 @@ def test_attach_writes_the_history_once(tmp_path: Path) -> None:
     records = _disk_chain(path)
     assert [r["tool"] for r in records] == ["read", "claim", "publish", "trace"]
     assert log.persistent is True
+
+
+# --------------------------------------------------- chain across restarts
+
+
+async def test_the_chain_continues_across_fleet_restarts(settings: Settings) -> None:
+    """D19: a restarted fleet grafts onto the last hash on disk, not genesis."""
+    first = Engine(settings)
+    for actor in ("actor-0", "actor-1", "actor-2"):
+        await _call(first, "read", actor)
+
+    second = Engine(settings)
+    await _call(second, "publish", "actor-0")
+
+    records = _disk_chain(settings.audit_path)  # every link, genesis to tail
+    assert [r["tool"] for r in records] == ["read", "read", "read", "publish"]
+    assert second.audit.records()[0].index == 3
+    assert second.audit.records()[0].prev_hash == records[2]["hash"]
+    assert second.audit.verify() is True
+
+
+async def test_the_escalation_grafts_onto_an_existing_chain(settings: Settings) -> None:
+    """A solo session that escalates re-chains its history onto the file."""
+    fleet = Engine(settings)
+    await _call(fleet, "read", "actor-0")
+
+    auto = Engine(settings.model_copy(update={"mode": "auto", "transport": "stdio"}))
+    dag_id = await auto.intent("do the thing", 1000, _steps(2))
+    nodes = [node.id for node in auto.plans[dag_id].nodes]
+    await _call(auto, "project", "actor-0")
+    await _call(auto, "trace", "actor-0")
+
+    await auto.claim(nodes[0], "agent-1")
+    await auto.claim(nodes[1], "agent-2")  # escalation: the RAM history lands on disk
+
+    records = _disk_chain(settings.audit_path)
+    assert [r["index"] for r in records] == [0, 1, 2, 3]
+    assert [r["tool"] for r in records] == ["read", "project", "trace", "engine"]
+    assert (records[-1]["outcome"], records[-1]["detail"]) == ("mode", "solo->fleet")
+    assert auto.audit.verify() is True
+
+
+def test_a_torn_tail_restarts_at_genesis(tmp_path: Path) -> None:
+    """A tail that cannot be verified is never continued."""
+    path = tmp_path / "audit.ndjson"
+    log = AuditLog(path)
+    log.record(tool="read", actor="a", outcome="ok", ts=1.0)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write("torn-line-without-hash\n")
+
+    resumed = AuditLog(path)
+    record = resumed.record(tool="trace", actor="a", outcome="ok", ts=2.0)
+
+    assert record.index == 0
+    assert record.prev_hash == GENESIS
+    assert resumed.verify() is True
+
+
+def test_an_absent_audit_file_starts_at_genesis(tmp_path: Path) -> None:
+    resumed = AuditLog(tmp_path / "audit.ndjson")
+    record = resumed.record(tool="read", actor="a", outcome="ok", ts=1.0)
+
+    assert record.index == 0
+    assert record.prev_hash == GENESIS
+    assert resumed.verify() is True
