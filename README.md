@@ -1,14 +1,10 @@
 <div align="center">
+<img src="https://raw.githubusercontent.com/MlkBlk-IT/MlkBlk-IT/main/assets/mlkblk-banner-v5.svg" width="100%" alt="MLKBLK — AI infrastructure & agent-platform builder" />
 
-<img src="https://raw.githubusercontent.com/MlkBlk-IT/kyrx/main/assets/mlkblk-banner-v5.svg" width="100%" alt="KYRX - content-addressed coordination plane for LLM agent fleets" />
+<p align="center">Part of the <a href="https://github.com/MlkBlk-IT">MLKBLK-IT ecosystem</a> — local-first AI infrastructure.</p>
 
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34a853?style=for-the-badge&labelColor=0b1f4d" alt="MIT license" /></a> <img src="https://img.shields.io/badge/version-0.4.0-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="version 0.4.0" /> <img src="https://img.shields.io/badge/status-alpha-fbbc04?style=for-the-badge&labelColor=0b1f4d" alt="alpha" /> <img src="https://img.shields.io/badge/python-3.11%2B-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="Python 3.11+" /> <img src="https://img.shields.io/badge/MCP-server-ea4335?style=for-the-badge&labelColor=0b1f4d" alt="MCP server" /> <img src="https://img.shields.io/badge/tests-205-34a853?style=for-the-badge&labelColor=0b1f4d" alt="205 tests" /> <img src="https://img.shields.io/badge/mypy-strict-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="mypy strict" />
 <br/>
-
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34a853?style=flat-square&labelColor=0b1f4d" alt="MIT license" /></a> <img src="https://img.shields.io/badge/version-0.4.0-4285f4?style=flat-square&labelColor=0b1f4d" alt="version 0.4.0" /> <img src="https://img.shields.io/badge/status-alpha-fbbc04?style=flat-square&labelColor=0b1f4d" alt="alpha" /> <img src="https://img.shields.io/badge/python-3.11%2B-4285f4?style=flat-square&logo=python&logoColor=white&labelColor=0b1f4d" alt="Python 3.11+" /> <img src="https://img.shields.io/badge/MCP-server-ea4335?style=flat-square&labelColor=0b1f4d" alt="MCP server" /> <img src="https://img.shields.io/badge/tests-205-34a853?style=flat-square&labelColor=0b1f4d" alt="205 tests" /> <img src="https://img.shields.io/badge/mypy-strict-4285f4?style=flat-square&labelColor=0b1f4d" alt="mypy strict" />
-
-<br/>
-
-**[Why](#why)** · **[How it works](#how-it-works)** · **[The surface](#the-surface)** · **[Guarantees](#guarantees)** · **[Security](#security)** · **[Install](#install)** · **[Integrate](#integrate)**
 
 </div>
 
