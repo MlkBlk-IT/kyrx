@@ -348,3 +348,7 @@ MIT. See [LICENSE](LICENSE).
 <sub>Built by <a href="https://github.com/MlkBlk-IT">Malik Belkacemi · MLKBLK-IT</a> · MIT License · © 2026</sub>
 
 </div>
+
+---
+
+<sub>Designed & orchestrated by **Malik Belkacemi ([MlkBlk-IT](https://github.com/MlkBlk-IT))** — IT student & hybrid AI systems/product builder in Montréal (CPU-only, `$0` budget, AI-assisted & runtime-verified).</sub>
