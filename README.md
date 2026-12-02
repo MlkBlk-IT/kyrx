@@ -28,6 +28,15 @@
 |---|---|---|
 | Artifacts are named by `blake3(content)`. No full context ever crosses an agent boundary — only handles, diffs and projections. | Reducers compute the state. The model is called only on ambiguous steps: **6 calls** for a 40-step reference plan. | Bearer-only HTTP, per-actor rate limits, hash-chained audit trail, fuel-metered WASM sandbox. |
 
+## What's new — 2026-12-02 — Sandbox quotas, CLI/router tests & ecosystem sync
+
+| Tag | Change | Evidence |
+|---|---|---|
+| 🧪 sandbox | Shipped `doom.wasm` running under real WASM fuel/memory quotas | commit `46fba47` (2026-11-30) |
+| ✅ tests | Added CLI and router test coverage with injected `httpx` transport | commit `90cbba0` (2026-11-30) |
+| 📐 floor | Verified `D13` dependency floor directly against `pyproject.toml` | commit `f2f4bf3` (2026-11-30) |
+| 🎨 ecosystem | Unified profile-hosted MLKBLK banner v5 + ecosystem cross-links | commit `7f06ee6` (2026-11-30) |
+
 ## What's new — 2026-11-28 — Repository hygiene & unified visuals
 
 | Tag | Change | Evidence |
