@@ -1,23 +1,16 @@
 <div align="center">
-<img src="https://raw.githubusercontent.com/MlkBlk-IT/MlkBlk-IT/main/assets/mlkblk-banner-v5.svg" width="100%" alt="MLKBLK — AI infrastructure & agent-platform builder" />
-
-<p align="center">Part of the <a href="https://github.com/MlkBlk-IT">MLKBLK-IT ecosystem</a> — local-first AI infrastructure.</p>
+<img src="https://raw.githubusercontent.com/MlkBlk-IT/MlkBlk-IT/main/assets/mlkblk-banner-v8.svg" width="100%" alt="MLKBLK — AI infrastructure & agent-platform builder" />
 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34a853?style=for-the-badge&labelColor=0b1f4d" alt="MIT license" /></a> <img src="https://img.shields.io/badge/version-0.4.0-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="version 0.4.0" /> <img src="https://img.shields.io/badge/status-alpha-fbbc04?style=for-the-badge&labelColor=0b1f4d" alt="alpha" /> <img src="https://img.shields.io/badge/python-3.11%2B-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="Python 3.11+" /> <img src="https://img.shields.io/badge/MCP-server-ea4335?style=for-the-badge&labelColor=0b1f4d" alt="MCP server" /> <img src="https://img.shields.io/badge/tests-205-34a853?style=for-the-badge&labelColor=0b1f4d" alt="205 tests" /> <img src="https://img.shields.io/badge/mypy-strict-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="mypy strict" />
-<a href="https://github.com/MlkBlk-IT/kyrx/releases"><img src="https://img.shields.io/github/downloads/MlkBlk-IT/kyrx/total?style=for-the-badge&logo=github&label=Downloads&labelColor=0b1f4d&color=22c55e" alt="Downloads" /></a>
-<a href="https://github.com/MlkBlk-IT/kyrx"><img src="https://komarev.com/ghpvc/?username=MlkBlk-IT-kyrx&style=for-the-badge&color=0ea5e9&label=PAGE+VIEWS&labelColor=0b1f4d" alt="Page Views" /></a>
+<a href="https://github.com/MlkBlk-IT/kyrx/releases"><img src="https://img.shields.io/github/downloads/MlkBlk-IT/kyrx/total?style=for-the-badge&logo=github&label=Downloads&labelColor=0b1f4d&color=34a853" alt="Downloads" /></a>
+<a href="https://github.com/MlkBlk-IT/kyrx"><img src="https://komarev.com/ghpvc/?username=MlkBlk-IT-kyrx&style=for-the-badge&color=4285f4&label=PAGE+VIEWS&labelColor=0b1f4d" alt="Page Views" /></a>
 <br/>
 
 </div>
 
-> **Part of the [MLKBLK-IT ecosystem](https://github.com/MlkBlk-IT)** — local-first AI infrastructure,
-> CPU-only, documented honestly.
+> **Part of the [MLKBLK-IT ecosystem](https://github.com/MlkBlk-IT)** — local-first AI infrastructure, native apps & security, CPU-only, `$0` budget, runtime-verified.
 >
-> **Stack:** [IcyLoom](https://github.com/MlkBlk-IT/icy-loom) (MCP tool gateway) ·
-> [Osiris](https://github.com/MlkBlk-IT/osiris) (context engine) ·
-> [KYRX](https://github.com/MlkBlk-IT/kyrx) (agent-fleet coordination) ·
-> [IcyCache](https://github.com/MlkBlk-IT/icycache) (LLM gateway + cache) ·
-> [Loom](https://github.com/MlkBlk-IT/mcp-loom-mcp) (portable context server)
+> **Ecosystem:** [ACT-AI](https://github.com/MlkBlk-IT/ACT-AI) · [Aurora](https://github.com/MlkBlk-IT/aurora-android) · [Smart RAM Booster](https://github.com/MlkBlk-IT/smart-ram-booster) · [Hermes](https://github.com/MlkBlk-IT/hermes-environment) · [KYRX](https://github.com/MlkBlk-IT/kyrx) · [IcyLoom](https://github.com/MlkBlk-IT/icy-loom) · [Osiris](https://github.com/MlkBlk-IT/osiris) · [IcyCache](https://github.com/MlkBlk-IT/icycache)
 
 
 <br/>
