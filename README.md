@@ -4,6 +4,8 @@
 <p align="center">Part of the <a href="https://github.com/MlkBlk-IT">MLKBLK-IT ecosystem</a> — local-first AI infrastructure.</p>
 
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34a853?style=for-the-badge&labelColor=0b1f4d" alt="MIT license" /></a> <img src="https://img.shields.io/badge/version-0.4.0-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="version 0.4.0" /> <img src="https://img.shields.io/badge/status-alpha-fbbc04?style=for-the-badge&labelColor=0b1f4d" alt="alpha" /> <img src="https://img.shields.io/badge/python-3.11%2B-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="Python 3.11+" /> <img src="https://img.shields.io/badge/MCP-server-ea4335?style=for-the-badge&labelColor=0b1f4d" alt="MCP server" /> <img src="https://img.shields.io/badge/tests-205-34a853?style=for-the-badge&labelColor=0b1f4d" alt="205 tests" /> <img src="https://img.shields.io/badge/mypy-strict-4285f4?style=for-the-badge&labelColor=0b1f4d" alt="mypy strict" />
+<a href="https://github.com/MlkBlk-IT/kyrx/releases"><img src="https://img.shields.io/github/downloads/MlkBlk-IT/kyrx/total?style=for-the-badge&logo=github&label=Downloads&labelColor=0b1f4d&color=22c55e" alt="Downloads" /></a>
+<a href="https://github.com/MlkBlk-IT/kyrx"><img src="https://komarev.com/ghpvc/?username=MlkBlk-IT-kyrx&style=for-the-badge&color=0ea5e9&label=PAGE+VIEWS&labelColor=0b1f4d" alt="Page Views" /></a>
 <br/>
 
 </div>
